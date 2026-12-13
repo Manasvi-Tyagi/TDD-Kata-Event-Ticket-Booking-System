@@ -59,6 +59,22 @@ The status commands verify the connection and migration history for each databas
 
 Run `npm test` from `backend/` after generating Prisma Client and migrating the test database. The test script enables Node's VM modules for Prisma's dynamic imports in Jest. The integration suite verifies the connected database and role before writing, and its fixture transactions roll back. Keep using `--env-file backend/.env` with Compose commands run from the repository root.
 
+## Create a local admin
+
+After migrating the development database and generating Prisma Client, run this from `backend/`. The prompt reads `ADMIN_EMAIL` and `ADMIN_PASSWORD` into a temporary shell environment and hides the password as you type.
+
+```sh
+bash -c '
+  read -r -p "Admin email: " ADMIN_EMAIL
+  read -r -s -p "Admin password: " ADMIN_PASSWORD
+  printf "\n"
+  export ADMIN_EMAIL ADMIN_PASSWORD
+  npm run admin:provision
+'
+```
+
+The command uses the configured database connection. With the local environment above, that is the development database. Rerunning it for an existing admin preserves that account and its password. If the email belongs to a normal user, the command exits with an error and leaves the user unchanged.
+
 ## Development Approach
 
 The application will be developed incrementally using
