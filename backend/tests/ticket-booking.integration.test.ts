@@ -1,13 +1,18 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { sign } from "jsonwebtoken";
 import request from "supertest";
 import app from "../src/app";
+import { bookTickets } from "../src/bookings/book-tickets";
 import { getPrismaClient } from "../src/database/prisma";
-import type { PrismaClient } from "../src/generated/prisma/client";
+import { getTestDatabaseUrl } from "../src/database/test-database-url";
+import { PrismaClient } from "../src/generated/prisma/client";
 
 const signingSecret = randomBytes(32).toString("hex");
 const previousSigningSecret = process.env.JWT_SECRET;
 const userId = randomUUID();
+const fixtureUserIds = new Set([userId]);
 const fixtureEventIds = new Set<string>();
 const oneDay = 24 * 60 * 60 * 1000;
 let prisma: PrismaClient;
@@ -39,7 +44,7 @@ afterEach(async () => {
 afterAll(async () => {
     try {
         if (databaseVerified) {
-            await prisma.user.deleteMany({ where: { id: userId } });
+            await prisma.user.deleteMany({ where: { id: { in: [...fixtureUserIds] } } });
         }
     } finally {
         if (previousSigningSecret === undefined) {
@@ -72,8 +77,8 @@ function bookingPath(eventId: string): string {
     return `/api/events/${eventId}/book`;
 }
 
-function book(eventId: string, body: { tickets?: unknown }) {
-    const token = sign({}, signingSecret, { algorithm: "HS256", subject: userId, expiresIn: 300 });
+function book(eventId: string, body: { tickets?: unknown }, purchaserId = userId) {
+    const token = sign({}, signingSecret, { algorithm: "HS256", subject: purchaserId, expiresIn: 300 });
     return request(app).post(bookingPath(eventId)).set("Authorization", `Bearer ${token}`).send(body);
 }
 
@@ -82,6 +87,29 @@ async function expectNoBookingAndUnchangedSeats(event: { id: string; availableSe
     await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toMatchObject({
         availableSeats: event.availableSeats,
     });
+}
+
+async function waitForBothBookingTransactions(lockPid: number) {
+    for (let attempt = 0; attempt < 80; attempt++) {
+        // PostgreSQL can queue the second waiter behind the first waiter.
+        const [state] = await prisma.$queryRaw<{ waiters: number }[]>`
+            WITH RECURSIVE blocked(pid) AS (
+                SELECT ${lockPid}::integer
+                UNION
+                SELECT activity.pid
+                FROM pg_stat_activity AS activity
+                JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(activity.pid))
+                WHERE activity.datname = current_database()
+            )
+            SELECT count(*)::integer AS waiters FROM blocked WHERE pid <> ${lockPid}::integer
+        `;
+        if (state.waiters === 2) {
+            return;
+        }
+        await delay(25);
+    }
+
+    throw new Error("Both booking requests must reach PostgreSQL while the event row is locked");
 }
 
 describe("POST /api/events/:id/book", () => {
@@ -162,5 +190,69 @@ describe("POST /api/events/:id/book", () => {
 
         await expectNoBookingAndUnchangedSeats(event);
         expect(response.status).toBe(401);
+    });
+});
+
+describe("Booking consistency", () => {
+    test("only one of two competing bookings for four and three of five seats succeeds", async () => {
+        const event = await eventFixture(5);
+        const secondUserId = randomUUID();
+        fixtureUserIds.add(secondUserId);
+        await prisma.user.create({
+            data: { id: secondUserId, email: `${secondUserId}@example.com`, passwordHash: "fixture-only" },
+        });
+
+        const locker = new PrismaClient({ adapter: new PrismaPg({ connectionString: getTestDatabaseUrl() }) });
+        let pending: Promise<PromiseSettledResult<request.Response>[]> | undefined;
+        try {
+            const { responses } = await locker.$transaction(async (tx) => {
+                const [lock] = await tx.$queryRaw<{ pid: number }[]>`
+                    SELECT pg_backend_pid() AS pid FROM "Event" WHERE id = ${event.id}::uuid FOR UPDATE
+                `;
+                const responses = Promise.allSettled([
+                    book(event.id, { tickets: 4 }, userId),
+                    book(event.id, { tickets: 3 }, secondUserId),
+                ]);
+                pending = responses;
+                await waitForBothBookingTransactions(lock.pid);
+                return { responses };
+            });
+
+            const statuses = (await responses).map((result) => {
+                if (result.status === "rejected") throw result.reason;
+                return result.value.status;
+            });
+            expect([...statuses].sort()).toEqual([201, 409]);
+
+            const winner = statuses[0] === 201 ? { userId, ticketCount: 4 } : { userId: secondUserId, ticketCount: 3 };
+            const bookings = await prisma.booking.findMany({ where: { eventId: event.id } });
+            expect(bookings).toEqual([expect.objectContaining({ ...winner, status: "CONFIRMED" })]);
+            await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toMatchObject({
+                availableSeats: 5 - winner.ticketCount,
+            });
+        } finally {
+            await pending;
+            await locker.$disconnect();
+        }
+    });
+
+    test("rolls back the seat reservation if PostgreSQL rejects the booking insert", async () => {
+        const event = await eventFixture();
+
+        await expect(bookTickets(event.id, randomUUID(), 3)).rejects.toMatchObject({ code: "P2003" });
+
+        await expectNoBookingAndUnchangedSeats(event);
+    });
+
+    test("preserves the original booking total after the event price changes", async () => {
+        const event = await eventFixture();
+        await book(event.id, { tickets: 3 }).expect(201);
+        const booking = await prisma.booking.findFirstOrThrow({ where: { eventId: event.id, userId } });
+        expect(booking.totalPrice.toString()).toBe("59.85");
+
+        const updatedEvent = await prisma.event.update({ where: { id: event.id }, data: { ticketPrice: "29.95" } });
+
+        expect(updatedEvent.ticketPrice.toString()).toBe("29.95");
+        await expect(prisma.booking.findUnique({ where: { id: booking.id } })).resolves.toEqual(booking);
     });
 });
