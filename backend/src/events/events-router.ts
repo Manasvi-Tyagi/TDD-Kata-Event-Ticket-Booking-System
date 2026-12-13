@@ -1,12 +1,41 @@
-import { Router, type RequestHandler } from "express";
+import { Router, type RequestHandler, type Response } from "express";
 import { requireAdmin, requireAuth } from "../auth/auth-middleware";
 import { getPrismaClient } from "../database/prisma";
+import { isUuid } from "../database/uuid";
 import { Prisma } from "../generated/prisma/client";
 import { handleBodyError, parseJson } from "../http/json-body";
-import { parseEventInput } from "./event-input";
+import { maximumSeatCount, parseEventInput, parseEventUpdate, parseSeatAddition } from "./event-input";
 import { eventSearchWhere } from "./event-search";
 
 export const eventsRouter = Router();
+const adminOnly = [requireAuth, requireAdmin];
+const eventNotFound = { error: "Event not found" };
+type EventParams = { id: string };
+
+const writeErrors: Partial<Record<string, { status: number; body: { error: string } }>> = {
+    P2002: { status: 409, body: { error: "Event code already exists" } },
+    P2003: { status: 409, body: { error: "Event has existing bookings" } },
+    P2025: { status: 404, body: eventNotFound },
+};
+
+function sendWriteError(res: Response, error: unknown, fallback: string): void {
+    const known = error instanceof Prisma.PrismaClientKnownRequestError ? writeErrors[error.code] : undefined;
+    if (known) {
+        res.status(known.status).json(known.body);
+        return;
+    }
+
+    res.status(500).json({ error: fallback });
+}
+
+const requireEventId: RequestHandler = (req, res, next) => {
+    if (!isUuid(req.params.id)) {
+        res.status(400).json({ error: "Invalid event ID" });
+        return;
+    }
+
+    next();
+};
 
 const createEvent: RequestHandler = async (req, res) => {
     const data = parseEventInput(req.body);
@@ -19,16 +48,11 @@ const createEvent: RequestHandler = async (req, res) => {
         const event = await getPrismaClient().event.create({ data });
         res.status(201).json(event);
     } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-            res.status(409).json({ error: "Event code already exists" });
-            return;
-        }
-
-        res.status(500).json({ error: "Event creation failed" });
+        sendWriteError(res, error, "Event creation failed");
     }
 };
 
-eventsRouter.post("/", requireAuth, requireAdmin, parseJson, createEvent, handleBodyError("Event creation"));
+eventsRouter.post("/", ...adminOnly, parseJson, createEvent, handleBodyError("Event creation"));
 
 eventsRouter.get("/", requireAuth, async (_req, res) => {
     try {
@@ -56,3 +80,62 @@ eventsRouter.get("/search", requireAuth, async (req, res) => {
         res.status(500).json({ error: "Event search failed" });
     }
 });
+
+const updateEvent: RequestHandler<EventParams> = async (req, res) => {
+    const data = parseEventUpdate(req.body);
+    if (!data) {
+        res.status(400).json({ error: "Invalid event details" });
+        return;
+    }
+
+    try {
+        const event = await getPrismaClient().event.update({ where: { id: req.params.id }, data });
+        res.json(event);
+    } catch (error) {
+        sendWriteError(res, error, "Event update failed");
+    }
+};
+
+const deleteEvent: RequestHandler<EventParams> = async (req, res) => {
+    try {
+        await getPrismaClient().event.delete({ where: { id: req.params.id } });
+        res.status(204).end();
+    } catch (error) {
+        sendWriteError(res, error, "Event deletion failed");
+    }
+};
+
+const addSeats: RequestHandler<EventParams> = async (req, res) => {
+    const seats = parseSeatAddition(req.body);
+    if (seats === undefined) {
+        res.status(400).json({ error: "Seats must be a positive whole number" });
+        return;
+    }
+
+    try {
+        const prisma = getPrismaClient();
+        const id = req.params.id;
+        const [event] = await prisma.event.updateManyAndReturn({
+            where: { id, availableSeats: { lte: maximumSeatCount - seats } },
+            data: { availableSeats: { increment: seats } },
+        });
+        if (event) {
+            res.json(event);
+            return;
+        }
+
+        const existing = await prisma.event.findUnique({ where: { id }, select: { id: true } });
+        if (!existing) {
+            res.status(404).json(eventNotFound);
+            return;
+        }
+
+        res.status(400).json({ error: "Seat total would exceed the supported limit" });
+    } catch (error) {
+        sendWriteError(res, error, "Adding seats failed");
+    }
+};
+
+eventsRouter.put("/:id", ...adminOnly, requireEventId, parseJson, updateEvent, handleBodyError("Event update"));
+eventsRouter.delete("/:id", ...adminOnly, requireEventId, deleteEvent);
+eventsRouter.post("/:id/add-seats", ...adminOnly, requireEventId, parseJson, addSeats, handleBodyError("Adding seats"));

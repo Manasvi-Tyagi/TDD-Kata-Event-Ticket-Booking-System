@@ -1,6 +1,7 @@
 import type { RequestHandler, Response } from "express";
 import { JsonWebTokenError, verify } from "jsonwebtoken";
 import { getPrismaClient } from "../database/prisma";
+import { isUuid } from "../database/uuid";
 import type { User } from "../generated/prisma/client";
 import { getJwtSecret, jwtAlgorithm } from "./jwt";
 
@@ -19,13 +20,10 @@ declare global {
 }
 
 const bearerPattern = /^Bearer +([^,\s]+)$/i;
-const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-
 function verifiedSubject(token: string): string | undefined {
     try {
         const claims = verify(token, getJwtSecret(), { algorithms: [jwtAlgorithm] });
-        if (typeof claims !== "string" && Number.isFinite(claims.exp) &&
-            typeof claims.sub === "string" && uuidPattern.test(claims.sub)) {
+        if (typeof claims !== "string" && Number.isFinite(claims.exp) && isUuid(claims.sub)) {
             return claims.sub;
         }
     } catch (error) {
