@@ -3,6 +3,8 @@ type ApiRequestOptions = Omit<RequestInit, 'body'> & {
   token?: string
 }
 
+export const unauthorizedEvent = 'ticket-booking:unauthorized'
+
 export class ApiError extends Error {
   readonly status?: number
 
@@ -41,6 +43,9 @@ export async function apiRequest<T>(
     : undefined
 
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      window.dispatchEvent(new CustomEvent(unauthorizedEvent, { detail: token }))
+    }
     const message = typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string'
       ? data.error
       : `API request failed (HTTP ${response.status})`
