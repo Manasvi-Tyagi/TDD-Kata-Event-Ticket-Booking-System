@@ -75,14 +75,19 @@ function createEvent() {
     });
 }
 
-function createBooking(eventId: string, purchaserId = userId, status: BookingStatus = "CONFIRMED") {
+function createBooking(
+    eventId: string,
+    purchaserId = userId,
+    status: BookingStatus = "CONFIRMED",
+    date = bookingDate,
+) {
     return prisma.booking.create({
         data: {
             eventId,
             userId: purchaserId,
             ticketCount: 2,
             totalPrice: "39.94",
-            bookingDate,
+            bookingDate: date,
             status,
         },
     });
@@ -119,6 +124,21 @@ describe("GET /api/bookings/me", () => {
             expect.objectContaining({ ...expectedDetails, id: confirmed.id, status: "CONFIRMED" }),
             expect.objectContaining({ ...expectedDetails, id: cancelled.id, status: "CANCELLED" }),
         ]));
+    });
+
+    test("returns bookings in descending order by booking date", async () => {
+        const event = await createEvent();
+        const newest = await createBooking(event.id, userId, "CONFIRMED", new Date("2030-08-03T12:30:00.000Z"));
+        const oldest = await createBooking(event.id);
+        const middle = await createBooking(event.id, userId, "CANCELLED", new Date("2030-08-02T12:30:00.000Z"));
+
+        const { body } = await getMyBookings().expect(200);
+
+        expect(body).toEqual([
+            expect.objectContaining({ id: newest.id }),
+            expect.objectContaining({ id: middle.id }),
+            expect.objectContaining({ id: oldest.id }),
+        ]);
     });
 
     test("returns an empty array for an authenticated user without bookings", async () => {
