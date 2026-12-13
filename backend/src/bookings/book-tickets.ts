@@ -44,5 +44,5 @@ export async function bookTickets(eventId: string, userId: string, tickets: numb
             },
         });
         return { kind: "confirmed", booking };
-    });
+    }, { isolationLevel: "ReadCommitted" });
 }
