@@ -33,6 +33,32 @@ A full-stack event ticket booking application
 - Docker
 - Git
 
+## Local PostgreSQL setup
+
+Use Node.js 24 LTS and Docker Compose. From the repository root, copy the environment template and replace both password placeholders in `backend/.env`, including in the connection URLs. URL-encode the passwords in the URLs if they contain reserved characters.
+
+```sh
+cp backend/.env.example backend/.env
+docker compose --env-file backend/.env up -d
+docker compose --env-file backend/.env ps
+```
+
+Wait for both services to be healthy. The development database uses `127.0.0.1:55432` and the test database uses `127.0.0.1:55433`. Each has its own database user and storage volume.
+
+```sh
+cd backend
+npm ci
+npm run db:generate
+npm run db:migrate
+npm run db:migrate:test
+npx --no-install prisma migrate status
+npx --no-install prisma migrate status --config prisma.test.config.ts
+```
+
+The status commands verify the connection and migration history for each database. Prisma uses `TEST_DATABASE_URL` in Jest or when `NODE_ENV=test`, and `DATABASE_URL` otherwise. Test migrations and the test client require the `ticket_booking_test` database and role. Prisma Client is generated as part of the backend build. Run `npm run db:generate` after schema changes when working without a build.
+
+Run `npm test` from `backend/` after generating Prisma Client and migrating the test database. The test script enables Node's VM modules for Prisma's dynamic imports in Jest. The integration suite verifies the connected database and role before writing, and its fixture transactions roll back. Keep using `--env-file backend/.env` with Compose commands run from the repository root.
+
 ## Development Approach
 
 The application will be developed incrementally using

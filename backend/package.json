@@ -6,11 +6,15 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.test.json",
+    "prebuild": "npm run db:generate",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage"
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
+    "test:watch": "npm test -- --watch",
+    "test:coverage": "npm test -- --coverage",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:test": "prisma migrate deploy --config prisma.test.config.ts"
   },
   "keywords": [],
   "author": "",
@@ -20,14 +24,19 @@
     "node": ">=24.11.0 <25"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "dotenv": "^17.4.2",
     "express": "^5.3.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/jest": "30.0.0",
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "7.2.1",
     "jest": "30.5.2",
+    "prisma": "7.10.1",
     "supertest": "7.3.2",
     "ts-jest": "29.4.15",
     "tsx": "^4.23.16",
