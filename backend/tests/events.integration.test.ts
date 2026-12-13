@@ -3,7 +3,7 @@ import { sign } from "jsonwebtoken";
 import request from "supertest";
 import app from "../src/app";
 import { getPrismaClient } from "../src/database/prisma";
-import type { PrismaClient } from "../src/generated/prisma/client";
+import type { BookingStatus, PrismaClient } from "../src/generated/prisma/client";
 
 const eventsPath = "/api/events";
 const dayInMilliseconds = 24 * 60 * 60 * 1000;
@@ -13,6 +13,7 @@ const adminId = randomUUID();
 const userId = randomUUID();
 const fixtureCodes = new Set<string>();
 const fixtureNames = new Set<string>();
+const fixtureBookingIds = new Set<string>();
 let prisma: PrismaClient;
 let databaseVerified = false;
 
@@ -34,6 +35,10 @@ beforeAll(async () => {
 });
 
 afterEach(async () => {
+    if (databaseVerified && fixtureBookingIds.size > 0) {
+        await prisma.booking.deleteMany({ where: { id: { in: [...fixtureBookingIds] } } });
+        fixtureBookingIds.clear();
+    }
     if (databaseVerified && fixtureCodes.size > 0) {
         await prisma.event.deleteMany({
             where: { OR: [{ eventCode: { in: [...fixtureCodes] } }, { name: { in: [...fixtureNames] } }] },
@@ -278,5 +283,181 @@ describe("GET /api/events/search", () => {
 
     test("returns 401 for unauthenticated access", async () => {
         await request(app).get(searchPath).query({ name: "Jazz" }).expect(401);
+    });
+});
+
+function eventPath(id: string): string {
+    return `${eventsPath}/${id}`;
+}
+
+function eventUpdateInput() {
+    const { availableSeats: _availableSeats, ...input } = eventInput();
+    return input;
+}
+
+async function bookEvent(eventId: string, status: BookingStatus = "CONFIRMED") {
+    const booking = await prisma.booking.create({
+        data: { eventId, userId, ticketCount: 2, totalPrice: "51.00", status },
+    });
+    fixtureBookingIds.add(booking.id);
+    return booking;
+}
+
+describe("PUT /api/events/:id", () => {
+    test("updates event details and price without changing seats or existing booking totals", async () => {
+        const original = await prisma.event.create({ data: eventInput() });
+        const booking = await bookEvent(original.id);
+        const input = {
+            ...eventUpdateInput(),
+            venue: "Updated venue",
+            category: "theatre",
+            eventDateTime: new Date(Date.now() + 2 * dayInMilliseconds).toISOString(),
+            ticketPrice: 35.75,
+        };
+
+        await request(app).put(eventPath(original.id)).set("Authorization", bearerFor(adminId)).send(input).expect(200);
+
+        const saved = await prisma.event.findUniqueOrThrow({ where: { id: original.id } });
+        const { ticketPrice, eventDateTime, ...details } = input;
+        expect(saved).toMatchObject({
+            ...details,
+            eventDateTime: new Date(eventDateTime),
+            availableSeats: original.availableSeats,
+        });
+        expect(saved.ticketPrice.toString()).toBe(ticketPrice.toString());
+        await expect(prisma.booking.findUnique({ where: { id: booking.id } })).resolves.toEqual(booking);
+    });
+
+    test("allows an event to retain its own event code", async () => {
+        const original = await prisma.event.create({ data: eventInput() });
+        const input = { ...eventUpdateInput(), eventCode: original.eventCode };
+
+        await request(app).put(eventPath(original.id)).set("Authorization", bearerFor(adminId)).send(input).expect(200);
+
+        await expect(prisma.event.findUnique({ where: { id: original.id } })).resolves.toMatchObject({
+            eventCode: original.eventCode, name: input.name,
+        });
+    });
+
+    test("returns 409 when the event code belongs to another event", async () => {
+        const original = await prisma.event.create({ data: eventInput() });
+        const other = await prisma.event.create({ data: eventInput() });
+        const input = { ...eventUpdateInput(), eventCode: other.eventCode };
+
+        await request(app).put(eventPath(original.id)).set("Authorization", bearerFor(adminId)).send(input).expect(409);
+
+        await expect(prisma.event.findUnique({ where: { id: original.id } })).resolves.toEqual(original);
+    });
+
+    test.each([
+        { label: "a missing event code", overrides: { eventCode: undefined } },
+        { label: "a missing name", overrides: { name: undefined } },
+        { label: "a missing venue", overrides: { venue: undefined } },
+        { label: "a missing category", overrides: { category: undefined } },
+        { label: "a missing event date and time", overrides: { eventDateTime: undefined } },
+        { label: "an invalid event date and time", overrides: { eventDateTime: "not-a-date" } },
+        { label: "a missing ticket price", overrides: { ticketPrice: undefined } },
+        { label: "a negative ticket price", overrides: { ticketPrice: -0.01 } },
+        { label: "an attempt to change seats", overrides: { availableSeats: 50 } },
+    ])("returns 400 for $label and leaves the event unchanged", async ({ overrides }) => {
+        const original = await prisma.event.create({ data: eventInput() });
+
+        await request(app).put(eventPath(original.id)).set("Authorization", bearerFor(adminId))
+            .send({ ...eventUpdateInput(), ...overrides }).expect(400);
+
+        await expect(prisma.event.findUnique({ where: { id: original.id } })).resolves.toEqual(original);
+    });
+});
+
+describe("DELETE /api/events/:id", () => {
+    test("returns 204 and deletes an event that has no bookings", async () => {
+        const event = await prisma.event.create({ data: eventInput() });
+
+        await request(app).delete(eventPath(event.id)).set("Authorization", bearerFor(adminId)).expect(204);
+
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toBeNull();
+    });
+
+    test.each(["CONFIRMED", "CANCELLED"] as const)("returns 409 and preserves a %s booking", async (status) => {
+        const event = await prisma.event.create({ data: eventInput() });
+        const booking = await bookEvent(event.id, status);
+
+        await request(app).delete(eventPath(event.id)).set("Authorization", bearerFor(adminId)).expect(409);
+
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toEqual(event);
+        await expect(prisma.booking.findUnique({ where: { id: booking.id } })).resolves.toEqual(booking);
+    });
+});
+
+describe("POST /api/events/:id/add-seats", () => {
+    test("increases available seats by the requested amount", async () => {
+        const event = await prisma.event.create({ data: eventInput() });
+
+        await request(app).post(`${eventPath(event.id)}/add-seats`).set("Authorization", bearerFor(adminId))
+            .send({ seats: 8 }).expect(200);
+
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toEqual({
+            ...event, availableSeats: event.availableSeats + 8,
+        });
+    });
+
+    test.each([
+        { label: "a missing seat count", seats: undefined },
+        { label: "zero seats", seats: 0 },
+        { label: "a negative seat count", seats: -1 },
+        { label: "a fractional seat count", seats: 1.5 },
+        { label: "a non-numeric seat count", seats: "5" },
+    ])("returns 400 for $label and leaves seats unchanged", async ({ seats }) => {
+        const event = await prisma.event.create({ data: eventInput() });
+
+        await request(app).post(`${eventPath(event.id)}/add-seats`).set("Authorization", bearerFor(adminId))
+            .send({ seats }).expect(400);
+
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toEqual(event);
+    });
+
+    test("preserves every increment when seat additions run concurrently", async () => {
+        const event = await prisma.event.create({ data: eventInput() });
+        const additions = [2, 4, 7, 11];
+
+        await Promise.all(additions.map((seats) => request(app).post(`${eventPath(event.id)}/add-seats`)
+            .set("Authorization", bearerFor(adminId)).send({ seats }).expect(200)));
+
+        const total = additions.reduce((sum, seats) => sum + seats, event.availableSeats);
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toMatchObject({
+            availableSeats: total,
+        });
+    });
+});
+
+describe.each([
+    { operation: "update", send: (id: string) => request(app).put(eventPath(id)).send(eventUpdateInput()) },
+    { operation: "delete", send: (id: string) => request(app).delete(eventPath(id)) },
+    { operation: "add seats", send: (id: string) => request(app).post(`${eventPath(id)}/add-seats`).send({ seats: 5 }) },
+])("Admin event $operation checks", ({ send }) => {
+    test("returns a JSON 404 for a missing event", async () => {
+        const response = await send(randomUUID()).set("Authorization", bearerFor(adminId)).expect(404);
+
+        expect(response.body).toEqual(expect.objectContaining({ error: expect.any(String) }));
+    });
+
+    test("returns 400 for a malformed event ID", async () => {
+        await send("not-a-uuid").set("Authorization", bearerFor(adminId)).expect(400);
+    });
+
+    test("returns 401 without authentication", async () => {
+        const event = await prisma.event.create({ data: eventInput() });
+
+        await send(event.id).expect(401);
+
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toEqual(event);
+    });
+
+    test("returns 403 for an authenticated normal user", async () => {
+        const event = await prisma.event.create({ data: eventInput() });
+
+        await send(event.id).set("Authorization", bearerFor(userId)).expect(403);
+
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toEqual(event);
     });
 });
