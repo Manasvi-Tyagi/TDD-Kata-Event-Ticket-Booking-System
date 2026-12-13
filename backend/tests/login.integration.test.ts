@@ -61,6 +61,7 @@ describe("POST /api/auth/login", () => {
         }
 
         expect(payload.sub).toBe(userId);
+        expect(payload.role).toBe("USER");
         expect(payload.exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
     });
 

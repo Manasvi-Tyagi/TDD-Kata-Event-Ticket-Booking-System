@@ -15,14 +15,14 @@ export async function login({ email, password }: Credentials): Promise<string | 
     const fallbackHash = await (dummyHash ??= hash(randomBytes(32).toString("hex"), bcryptRounds));
     const user = await getPrismaClient().user.findUnique({
         where: { email },
-        select: { id: true, passwordHash: true },
+        select: { id: true, passwordHash: true, role: true },
     });
     const matches = await compare(password, user?.passwordHash ?? fallbackHash);
     if (!user || !matches) {
         return;
     }
 
-    return sign({}, secret, {
+    return sign({ role: user.role }, secret, {
         algorithm: jwtAlgorithm,
         subject: user.id,
         expiresIn: tokenLifetimeSeconds,
