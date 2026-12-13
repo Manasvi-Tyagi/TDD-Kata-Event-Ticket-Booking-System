@@ -12,4 +12,4 @@ Start the Express backend using the repository's setup instructions. In developm
 
 The shared `apiRequest` client takes paths relative to that base, such as `/auth/login` or `/bookings/me`. Pass the login response's `token` in the options for protected requests. API errors carry the HTTP status and the server's message when available. Event deletion returns an empty response. Ticket prices and booking totals arrive as decimal strings.
 
-Run `npm test` for a single Vitest run, `npm run test:watch` during development, `npm run lint` for ESLint, and `npm run build` for type checking and a production build.
+Run `npm test` for a single Vitest run, `npm run test:coverage` for a V8 coverage report, `npm run test:watch` during development, `npm run lint` for ESLint, and `npm run build` for type checking and a production build.

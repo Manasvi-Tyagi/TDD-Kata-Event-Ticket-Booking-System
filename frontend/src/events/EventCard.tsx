@@ -1,5 +1,5 @@
 import { CalendarDays, MapPin, Ticket } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { formatEventTime, useHasStarted } from './event-time'
 import { formatPrice } from './price'
 
 export type EventSummary = {
@@ -12,25 +12,9 @@ export type EventSummary = {
   availableSeats: number
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'UTC',
-})
-const maxTimeout = 2_147_483_647
-
 export default function EventCard({ event, onBook }: { event: EventSummary; onBook: (trigger: HTMLButtonElement) => void }) {
-  const [now, setNow] = useState(Date.now)
-  const startsAt = Date.parse(event.eventDateTime)
-  const hasStarted = startsAt <= now
+  const hasStarted = useHasStarted(event.eventDateTime)
   const canBook = event.availableSeats > 0 && !hasStarted
-
-  useEffect(() => {
-    if (hasStarted) return
-    const remaining = startsAt - Date.now()
-    const timeout = window.setTimeout(() => setNow(Date.now()), Math.min(Math.max(remaining, 0), maxTimeout))
-    return () => window.clearTimeout(timeout)
-  }, [hasStarted, now, startsAt])
 
   return (
     <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
@@ -48,7 +32,7 @@ export default function EventCard({ event, onBook }: { event: EventSummary; onBo
           </p>
           <p className="flex items-start gap-2">
             <CalendarDays aria-hidden="true" size={17} className="mt-0.5 shrink-0 text-teal-800" />
-            <time dateTime={event.eventDateTime}>{dateFormat.format(new Date(event.eventDateTime))} UTC</time>
+            <time dateTime={event.eventDateTime}>{formatEventTime(event.eventDateTime)}</time>
           </p>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { rejectAuthentication, requireAuth } from "../auth/auth-middleware";
 import { getPrismaClient } from "../database/prisma";
 import { isUuid } from "../database/uuid";
+import { sendServerError } from "../http/server-error";
 import { cancelBooking } from "./cancel-booking";
 
 export const bookingsRouter = Router();
@@ -36,8 +37,8 @@ bookingsRouter.get("/me", requireAuth, async (req, res) => {
             },
         });
         res.json(bookings);
-    } catch {
-        res.status(500).json({ error: "Booking listing failed" });
+    } catch (error) {
+        sendServerError(res, "Booking listing failed", error);
     }
 });
 
@@ -67,7 +68,7 @@ bookingsRouter.post("/:id/cancel", requireAuth, async (req, res) => {
 
         const { status, error } = cancellationErrors[result];
         res.status(status).json({ error });
-    } catch {
-        res.status(500).json({ error: "Booking cancellation failed" });
+    } catch (error) {
+        sendServerError(res, "Booking cancellation failed", error);
     }
 });

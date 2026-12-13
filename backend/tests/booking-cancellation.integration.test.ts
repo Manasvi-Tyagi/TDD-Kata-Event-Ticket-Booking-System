@@ -100,7 +100,7 @@ async function expectState(expectedBooking: Booking, expectedEvent: Event) {
     await expect(prisma.event.findUnique({ where: { id: expectedEvent.id } })).resolves.toEqual(expectedEvent);
 }
 
-async function waitForBothCancellations(lockPid: number, requestsFinished: () => boolean) {
+async function waitForCancellations(lockPid: number, waiters: number, requestsFinished: () => boolean = () => false) {
     for (let attempt = 0; attempt < 80 && !requestsFinished(); attempt++) {
         // PostgreSQL can queue one request behind the other.
         const [state] = await prisma.$queryRaw<{ waiters: number }[]>`
@@ -114,7 +114,7 @@ async function waitForBothCancellations(lockPid: number, requestsFinished: () =>
             )
             SELECT count(*)::integer AS waiters FROM blocked WHERE pid <> ${lockPid}::integer
         `;
-        if (state.waiters === 2) {
+        if (state.waiters === waiters) {
             return true;
         }
         await delay(25);
@@ -123,6 +123,42 @@ async function waitForBothCancellations(lockPid: number, requestsFinished: () =>
 }
 
 describe("POST /api/bookings/:id/cancel", () => {
+    test("rolls back booking status when restoring seats overflows legacy inventory", async () => {
+        const { booking, event } = await cancellationFixture();
+        const availableSeats = 2_147_483_647;
+        await prisma.event.update({ where: { id: event.id }, data: { availableSeats } });
+        const diagnostics = jest.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            const response = await cancel(booking.id).expect(500);
+            expect(response.body).toEqual({ error: "Booking cancellation failed" });
+            await expectState(booking, { ...event, availableSeats });
+            expect(diagnostics).toHaveBeenCalledWith(expect.objectContaining({
+                operation: "Booking cancellation failed",
+                code: expect.stringMatching(/^P\d{4}$/),
+            }));
+        } finally {
+            diagnostics.mockRestore();
+        }
+    });
+
+    test("uses the new start time when cancellation waits behind a reschedule", async () => {
+        const { booking, event } = await cancellationFixture();
+        const eventDateTime = new Date(Date.now() - oneDay);
+        let pending: Promise<request.Response> | undefined;
+        try {
+            await prisma.$transaction(async (tx) => {
+                const [lock] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+                await tx.event.update({ where: { id: event.id }, data: { eventDateTime } });
+                pending = cancel(booking.id).then((response) => response);
+                expect(await waitForCancellations(lock.pid, 1)).toBe(true);
+            });
+            expect(await pending).toMatchObject({ status: 409, body: { error: "Event has already started" } });
+            await expectState(booking, { ...event, eventDateTime });
+        } finally {
+            await pending;
+        }
+    });
+
     test("marks the owner's booking cancelled and restores exactly its ticket count", async () => {
         const { booking, event } = await cancellationFixture();
 
@@ -156,6 +192,13 @@ describe("POST /api/bookings/:id/cancel", () => {
         expect(response.headers["content-type"]).toMatch(/json/);
     });
 
+    test("returns 400 for a malformed booking ID", async () => {
+        const response = await cancel("not-a-booking-id");
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: "Invalid booking ID" });
+    });
+
     test("restores seats only once when two requests try to cancel the same booking", async () => {
         const { booking, event } = await cancellationFixture();
         const locker = new PrismaClient({ adapter: new PrismaPg({ connectionString: getTestDatabaseUrl() }) });
@@ -174,7 +217,7 @@ describe("POST /api/bookings/:id/cancel", () => {
                     finished = true;
                     return responses;
                 });
-                return waitForBothCancellations(lock.pid, () => finished);
+                return waitForCancellations(lock.pid, 2, () => finished);
             });
 
             const statuses = (await pending)?.map((result) => {

@@ -8,12 +8,14 @@ type FieldErrors = Partial<Record<Field, string>>
 type AuthFormProps = {
   mode: 'login' | 'register'
   onLogin: (token: string) => void
+  admin?: boolean
 }
 
 const emailPattern = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i
 const inputStyle = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 aria-invalid:border-red-700'
+const linkStyle = 'font-semibold text-teal-800 underline underline-offset-4'
 
-export default function AuthForm({ mode, onLogin }: AuthFormProps) {
+export default function AuthForm({ mode, onLogin, admin = false }: AuthFormProps) {
   const registering = mode === 'register'
   const { state } = useLocation()
   const navigate = useNavigate()
@@ -21,7 +23,7 @@ export default function AuthForm({ mode, onLogin }: AuthFormProps) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const title = registering ? 'Create an account' : 'Log in'
+  const title = registering ? 'Create an account' : admin ? 'Admin log in' : 'Log in'
   const action = registering ? 'Create account' : 'Log in'
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -38,6 +40,7 @@ export default function AuthForm({ mode, onLogin }: AuthFormProps) {
     else if (name.includes('\u0000')) errors.name = 'Enter a valid name.'
     if (email.length > 254 || !emailPattern.test(email)) errors.email = 'Enter a valid email address.'
     if (!password.trim()) errors.password = 'Password is required.'
+    else if (registering && password.length < 8) errors.password = 'Use at least 8 characters.'
     else if (new TextEncoder().encode(password).length > 72) errors.password = 'Use a password of 72 bytes or fewer.'
 
     setFieldErrors(errors)
@@ -100,13 +103,15 @@ export default function AuthForm({ mode, onLogin }: AuthFormProps) {
             <div className="flex gap-2">
               <input id="password" name="password" type={showPassword ? 'text' : 'password'} required
                 autoComplete={registering ? 'new-password' : 'current-password'} className={`${inputStyle} min-w-0`}
-                aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'password-error' : undefined} />
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={[registering && 'password-hint', fieldErrors.password && 'password-error'].filter(Boolean).join(' ') || undefined} />
               <button type="button" aria-controls="password" aria-label={showPassword ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPassword(!showPassword)}
                 className="shrink-0 rounded-lg border border-stone-300 px-3 text-sm font-medium hover:bg-stone-100">
                 {showPassword ? 'Hide' : 'Show'}
               </button>
             </div>
+            {registering && <p id="password-hint" className="text-sm text-stone-600">At least 8 characters.</p>}
             {fieldErrors.password && <p id="password-error" role="alert" className="text-sm text-red-800">{fieldErrors.password}</p>}
           </div>
           <button type="submit" className="w-full rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white hover:bg-teal-900 disabled:cursor-wait disabled:opacity-70">
@@ -115,12 +120,18 @@ export default function AuthForm({ mode, onLogin }: AuthFormProps) {
         </fieldset>
       </form>
 
-      <p className="mt-6 border-t border-stone-200 pt-5 text-sm text-stone-700">
-        {registering ? 'Already have an account? ' : 'New here? '}
-        <Link to={registering ? '/login' : '/register'} className="font-semibold text-teal-800 underline underline-offset-4">
-          {registering ? 'Log in' : 'Create an account'}
-        </Link>
-      </p>
+      <div className="mt-6 space-y-2 border-t border-stone-200 pt-5 text-sm text-stone-700">
+        {admin ? (
+          <p>Not an administrator? <Link to="/login" className={linkStyle}>Customer log in</Link></p>
+        ) : registering ? (
+          <p>Already have an account? <Link to="/login" className={linkStyle}>Log in</Link></p>
+        ) : (
+          <>
+            <p>New here? <Link to="/register" className={linkStyle}>Create an account</Link></p>
+            <p>Managing events? <Link to="/admin/login" className={linkStyle}>Admin log in</Link></p>
+          </>
+        )}
+      </div>
     </section>
   )
 }

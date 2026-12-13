@@ -185,6 +185,20 @@ describe("GET /api/events", () => {
     });
 });
 
+describe("GET /api/events/admin", () => {
+    test("lists future and past events only for administrators", async () => {
+        const upcoming = await prisma.event.create({ data: eventInput() });
+        const past = await prisma.event.create({ data: eventInput(-dayInMilliseconds) });
+        await request(app).get(`${eventsPath}/admin`).expect(401);
+        await request(app).get(`${eventsPath}/admin`).set("Authorization", bearerFor(userId)).expect(403);
+        const response = await request(app).get(`${eventsPath}/admin`).set("Authorization", bearerFor(adminId)).expect(200);
+        expect(response.body).toEqual(expect.arrayContaining([
+            expect.objectContaining({ id: upcoming.id }),
+            expect.objectContaining({ id: past.id }),
+        ]));
+    });
+});
+
 describe("GET /api/events/search", () => {
     const searchPath = `${eventsPath}/search`;
 
@@ -259,6 +273,19 @@ describe("GET /api/events/search", () => {
             .query(filters).expect(200);
 
         expect(response.body).toEqual([expect.objectContaining({ eventCode: codes.match })]);
+    });
+
+    test("matches the whole category regardless of letter case", async () => {
+        const { codes } = await searchFixtures();
+
+        const exact = await request(app).get(searchPath).set("Authorization", bearerFor(userId))
+            .query({ category: "CONCERT" }).expect(200);
+        const partial = await request(app).get(searchPath).set("Authorization", bearerFor(userId))
+            .query({ category: "conc" }).expect(200);
+
+        expect(exact.body).toContainEqual(expect.objectContaining({ eventCode: codes.match }));
+        expect(exact.body).not.toContainEqual(expect.objectContaining({ eventCode: codes.otherCategory }));
+        expect(partial.body).not.toContainEqual(expect.objectContaining({ eventCode: codes.match }));
     });
 
     test("returns an empty array when no events match", async () => {
@@ -390,6 +417,35 @@ describe("DELETE /api/events/:id", () => {
 });
 
 describe("POST /api/events/:id/add-seats", () => {
+    test("reserves integer capacity for confirmed tickets so cancellation stays possible", async () => {
+        const limit = 2_147_483_647;
+        const event = await prisma.event.create({ data: { ...eventInput(), availableSeats: limit } });
+        const customer = bearerFor(userId);
+        const booked = await request(app).post(`${eventsPath}/${event.id}/book`)
+            .set("Authorization", customer).send({ tickets: limit }).expect(201);
+        fixtureBookingIds.add(booked.body.id);
+
+        await request(app).post(`${eventsPath}/${event.id}/add-seats`)
+            .set("Authorization", bearerFor(adminId)).send({ seats: 1 }).expect(400);
+        await request(app).post(`/api/bookings/${booked.body.id}/cancel`)
+            .set("Authorization", customer).expect(200);
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toMatchObject({ availableSeats: limit });
+    });
+
+    test("serializes concurrent seat additions when only one seat of total capacity is left", async () => {
+        const limit = 2_147_483_647;
+        const event = await prisma.event.create({ data: { ...eventInput(), availableSeats: limit - 1 } });
+        const booked = await request(app).post(`${eventsPath}/${event.id}/book`)
+            .set("Authorization", bearerFor(userId)).send({ tickets: 2 }).expect(201);
+        fixtureBookingIds.add(booked.body.id);
+        const add = () => request(app).post(`${eventsPath}/${event.id}/add-seats`)
+            .set("Authorization", bearerFor(adminId)).send({ seats: 1 });
+
+        const results = await Promise.all([add(), add()]);
+        expect(results.map((response) => response.status).sort()).toEqual([200, 400]);
+        await expect(prisma.event.findUnique({ where: { id: event.id } })).resolves.toMatchObject({ availableSeats: limit - 2 });
+    });
+
     test("increases available seats by the requested amount", async () => {
         const event = await prisma.event.create({ data: eventInput() });
 

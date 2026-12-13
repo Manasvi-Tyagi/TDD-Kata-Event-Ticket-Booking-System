@@ -138,6 +138,30 @@ test('explains that a registration name is required without sending a request', 
   expect(fetchMock).not.toHaveBeenCalled()
 })
 
+test('requires a registration password of at least eight characters without sending a request', async () => {
+  const user = renderAt('/register')
+
+  await user.type(screen.getByLabelText(/^(?:full )?name$/i), registration.name)
+  await user.type(screen.getByLabelText(emailLabel), credentials.email)
+  await user.type(screen.getByLabelText(/^password$/i), 'Short!7')
+  await user.click(screen.getByRole('button', { name: /register|create account/i }))
+
+  expect(await screen.findByText('Use at least 8 characters.')).toBeVisible()
+  expect(screen.getByLabelText(/^password$/i)).toHaveFocus()
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('accepts an existing short password at login', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ error: 'Invalid email or password' }, { status: 401 }))
+  const user = renderAt('/login')
+
+  await user.type(screen.getByLabelText(emailLabel), credentials.email)
+  await user.type(screen.getByLabelText(/^password$/i), 'Short!7')
+  await user.click(screen.getByRole('button', { name: loginButton }))
+
+  await waitFor(() => expectPost('/api/auth/login', { email: credentials.email, password: 'Short!7' }))
+})
+
 test('explains that a valid login email is required without sending a request', async () => {
   const user = renderAt('/login')
 
@@ -228,4 +252,30 @@ test('clears the session when a request with its token receives a 401', async ()
 
   expect(screen.getByLabelText('Current route')).toHaveTextContent('/login')
   expect(sessionStorage.getItem(sessionKey)).toBeNull()
+})
+
+test('switches from the home page to the admin login and back', async () => {
+  const user = renderAt('/')
+
+  await user.click(screen.getByRole('link', { name: 'Admin log in' }))
+  expect(screen.getByLabelText('Current route')).toHaveTextContent('/admin/login')
+  expect(screen.getByRole('heading', { name: 'Admin log in' })).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('link', { name: 'Customer log in' }))
+  expect(screen.getByRole('heading', { name: 'Log in' })).toBeVisible()
+})
+
+test('takes an administrator to the dashboard after the admin login', async () => {
+  const adminToken = token('ADMIN')
+  fetchMock.mockImplementation(async (url) => url === '/api/auth/login'
+    ? Response.json({ token: adminToken })
+    : Response.json([]))
+  const user = renderAt('/admin/login')
+
+  await enterCredentials(user)
+  await user.click(screen.getByRole('button', { name: loginButton }))
+
+  await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent(/^\/admin$/))
+  expectPost('/api/auth/login', credentials)
 })

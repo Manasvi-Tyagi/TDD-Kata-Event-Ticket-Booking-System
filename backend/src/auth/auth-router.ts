@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { Prisma } from "../generated/prisma/client";
 import { handleBodyError, parseJson } from "../http/json-body";
+import { sendServerError } from "../http/server-error";
 import { parseCredentials } from "./credentials";
 import { login } from "./login";
 import { parseRegistration, registerUser } from "./registration";
@@ -23,7 +24,7 @@ const handleRegistration: RequestHandler = async (req, res) => {
             return;
         }
 
-        res.status(500).json({ error: "Registration failed" });
+        sendServerError(res, "Registration failed", error);
     }
 };
 
@@ -42,8 +43,8 @@ const handleLogin: RequestHandler = async (req, res) => {
         }
 
         res.set("Cache-Control", "no-store").status(200).json({ token });
-    } catch {
-        res.status(500).json({ error: "Login failed" });
+    } catch (error) {
+        sendServerError(res, "Login failed", error);
     }
 };
 

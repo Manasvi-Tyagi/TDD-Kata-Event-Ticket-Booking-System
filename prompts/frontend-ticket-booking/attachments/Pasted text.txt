@@ -1,0 +1,182 @@
+Let's complete the remaining frontend functionality. I want to finish ticket booking, My Bookings, cancellation and the admin dashboard, followed by testing the complete application.
+
+Go through the existing codebase and original Incubyte assessment before starting. Understand the backend API contracts, frontend components, authentication flow, design and testing infrastructure we've already implemented. Reuse what exists instead of introducing unnecessary libraries or abstractions.
+
+## 1. Ticket booking
+
+When a user clicks Book on an event, open a modal where they can see the ticket price, available seats, select the ticket quantity and view the estimated total amount.
+
+Disable the Book button for sold-out events and events that have already started. Users shouldn't be able to select zero, negative, fractional or more tickets than are available.
+
+Prevent multiple submissions while a booking request is processing.
+
+Use the existing booking endpoint. The backend should remain the source of truth for pricing and availability. Handle situations where another user books the remaining seats before the current request completes.
+
+Show meaningful error messages, display confirmation after successful booking and refresh the available seats.
+
+Make the modal accessible, responsive and consistent with our existing design.
+
+Write tests covering these interactions before implementing them.
+
+## 2. My Bookings and cancellation
+
+Build a My Bookings page using our existing booking history API.
+
+Display the event name, venue, event date, ticket quantity, original total price, booking date and booking status.
+
+Show both confirmed and cancelled bookings. Don't calculate the booking total using the current event price.
+
+Users should only be able to cancel confirmed bookings before the event starts. Ask for confirmation before cancellation and prevent multiple submissions while the request is processing.
+
+After successful cancellation, refresh the booking history and make sure the updated seat availability is reflected when the user returns to the event listing.
+
+Handle loading, empty states, unsuccessful requests and expired authentication properly.
+
+Keep cancelled bookings visible in the history.
+
+Write tests for displaying bookings, empty history, cancellation eligibility, successful cancellation, duplicate submissions and API errors before implementing the page.
+
+## 3. Admin dashboard
+
+Build a clean and professional event management dashboard for administrators.
+
+Admins should be able to create events, update existing events, delete events and add available seats.
+
+Use a responsive table or an appropriate mobile layout to display events. Show the event name, event code, venue, category, date, ticket price and available seats.
+
+Reuse the same form for creating and editing events where it makes sense.
+
+Include validation for all required fields, unique event codes, valid dates, non-negative prices and whole-number seat quantities.
+
+Display clear backend validation errors. Ask for confirmation before deleting events and respect the existing deletion restrictions.
+
+Adding seats should use the dedicated add-seats endpoint rather than directly modifying inventory through the normal event update operation.
+
+Make sure normal users cannot access the admin dashboard. Frontend route protection should improve the user experience, but actual permissions must still be enforced by the backend.
+
+Keep the design consistent with the customer-facing pages. Don't add unnecessary analytics, charts or unrelated features.
+
+Write tests covering the admin forms, validation, duplicate event codes, permissions, creation, editing, deletion and adding seats before implementation.
+
+## 4. Follow genuine TDD throughout
+
+Complete these three features sequentially rather than implementing everything at once.
+
+For each feature:
+
+- Write the tests first.
+- Run them and verify that they fail because the required functionality is missing, not because of broken imports or configuration.
+- Make sure existing tests continue passing.
+- Stop and show me the RED results, affected files and suggested commit message.
+- Wait until I confirm that I've committed the tests.
+- Implement the functionality needed to pass the tests.
+- Run the complete frontend test suite, lint and production build.
+- Review the implementation and refactor only where there is a meaningful improvement.
+- Show me the results and suggested GREEN commit message.
+- Wait for my approval before moving to the next feature.
+
+Don't manufacture failing tests, weaken assertions or create artificial refactoring changes just to demonstrate TDD.
+
+Use our existing Vitest and React Testing Library setup.
+
+I'll handle all Git staging, commits and pushes myself.
+
+## 5. Run the complete application
+
+After all three features are implemented, start the PostgreSQL containers using our existing Docker Compose configuration.
+
+Start the Express backend and React frontend. Check the actual ports, environment variables, API configuration and database connectivity.
+
+Use the existing admin provisioning mechanism to create a local administrator if needed. Don't hardcode or expose any credentials.
+
+Resolve genuine integration or configuration issues without changing unrelated functionality.
+
+## 6. End-to-end acceptance testing
+
+Once the application is running, verify the following workflows against the actual backend and database, using browser automation where available.
+
+Customer workflows:
+
+- Register a new customer.
+- Login with valid credentials.
+- Reject incorrect credentials.
+- Display upcoming events.
+- Search by event name and venue.
+- Filter by category, date range and price range.
+- Apply multiple filters together.
+- Book multiple tickets.
+- Verify available seats decrease correctly.
+- Prevent booking sold-out events.
+- Prevent booking events that have already started.
+- Display personal booking history.
+- Verify historical booking prices remain unchanged.
+- Cancel an eligible booking.
+- Verify seats are restored correctly.
+- Prevent duplicate cancellations.
+- Prevent cancellation after an event starts.
+- Logout and verify protected routes.
+
+Admin workflows:
+
+- Login as an administrator.
+- Create an event.
+- Reject duplicate event codes.
+- Edit event details.
+- Add available seats.
+- Delete an eligible event.
+- Handle deletion restrictions.
+- Prevent normal users from performing administrator operations.
+
+Also verify mobile responsiveness, navigation, loading states, empty states, form validation, error messages and accessibility.
+
+Check actual database records where necessary instead of relying only on successful HTTP responses.
+
+Use isolated test data for automated verification. Don't delete or reset existing development data.
+
+If browser testing isn't available, tell me which workflows need manual verification. Don't claim that something passed unless you've actually tested it.
+
+## 7. Final frontend and backend review
+
+Compare the complete application against every requirement in the original assessment.
+
+Look for broken API integration, missing functionality, incorrect validation, authentication issues, authorisation vulnerabilities, inconsistent error handling, accessibility problems and responsive layout issues.
+
+Also review the backend transaction logic, concurrent bookings, cancellation consistency, historical pricing and test database isolation.
+
+Check for duplicated components, unnecessarily complicated logic, unused dependencies, dead code, hardcoded credentials and poor naming.
+
+Keep the implementation clean, readable and maintainable. Don't redesign working functionality or introduce abstractions just for the sake of architecture.
+
+Run all configured verification commands for both frontend and backend, including:
+
+- Automated tests
+- Test coverage
+- Typechecking
+- Linting
+- Production builds
+
+## 8. Final summary
+
+Once the review is complete, give me:
+
+- A summary of the implemented functionality.
+- Files created and modified.
+- Backend and frontend test results.
+- Test coverage results.
+- Build, lint and typecheck results.
+- Assessment requirement-by-requirement verification.
+- Any bugs or missing functionality.
+- Any manual testing still required.
+- Commands to start the complete application.
+- Suggested Git commit messages.
+- Remaining work before submission.
+
+If you find additional bugs during the final review, show me the findings before making changes. Follow TDD for any behavioural fixes.
+
+Keep the original assessment as the source of truth throughout. Don't introduce additional product features or change existing business rules without discussing them.
+
+Don't start GitHub Actions, final submission documentation or deployment yet. We'll handle those separately once the application is fully verified.
+
+Don't stage, commit or push anything yourself. Don't expose credentials or modify existing Git history.
+
+Start with the ticket booking RED phase.

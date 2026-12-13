@@ -1,12 +1,12 @@
 import { hash } from "bcrypt";
-import { bcryptRounds, parseCredentials } from "../src/auth/credentials";
+import { bcryptRounds, parseNewCredentials } from "../src/auth/credentials";
 import { getPrismaClient } from "../src/database/prisma";
 import { Prisma } from "../src/generated/prisma/client";
 
 async function provisionAdmin(): Promise<void> {
-    const credentials = parseCredentials(process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
+    const credentials = parseNewCredentials(process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
     if (!credentials) {
-        console.error("ADMIN_EMAIL and ADMIN_PASSWORD must contain valid credentials.");
+        console.error("ADMIN_EMAIL and ADMIN_PASSWORD must contain a valid email and a password of at least 8 characters.");
         process.exitCode = 1;
         return;
     }

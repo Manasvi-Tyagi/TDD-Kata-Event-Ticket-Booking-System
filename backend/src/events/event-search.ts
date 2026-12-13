@@ -54,7 +54,7 @@ export function eventSearchWhere(query: Record<string, unknown>, now: Date): Pri
     const where: Prisma.EventWhereInput = { eventDateTime };
     if (name) where.name = literalSubstring(name);
     if (venue) where.venue = literalSubstring(venue);
-    if (category) where.category = category;
+    if (category) where.category = { equals: category, mode: "insensitive" };
     if (minimum || maximum) {
         where.ticketPrice = { ...(minimum && { gte: minimum }), ...(maximum && { lte: maximum }) };
     }

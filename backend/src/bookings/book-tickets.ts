@@ -5,7 +5,7 @@ type BookingResult =
     | { kind: "confirmed"; booking: Booking }
     | { kind: "event-not-found" | "insufficient-seats" | "event-started" };
 
-type ReservedEvent = Pick<Event, "ticketPrice"> & { bookingDate: Date };
+type ReservedEvent = Pick<Booking, "totalPrice" | "bookingDate">;
 
 export async function bookTickets(eventId: string, userId: string, tickets: number): Promise<BookingResult> {
     return getPrismaClient().$transaction<BookingResult>(async (tx) => {
@@ -27,7 +27,7 @@ export async function bookTickets(eventId: string, userId: string, tickets: numb
             UPDATE "Event"
             SET "availableSeats" = "availableSeats" - ${tickets}::integer
             WHERE "id" = ${eventId}::uuid AND "eventDateTime" > statement_timestamp()
-            RETURNING "ticketPrice", statement_timestamp() AS "bookingDate"
+            RETURNING "ticketPrice" * ${tickets}::numeric AS "totalPrice", statement_timestamp() AS "bookingDate"
         `;
         if (!reservation) {
             return { kind: "event-started" };
@@ -38,7 +38,7 @@ export async function bookTickets(eventId: string, userId: string, tickets: numb
                 eventId,
                 userId,
                 ticketCount: tickets,
-                totalPrice: reservation.ticketPrice.mul(tickets),
+                totalPrice: reservation.totalPrice,
                 bookingDate: reservation.bookingDate,
                 status: "CONFIRMED",
             },

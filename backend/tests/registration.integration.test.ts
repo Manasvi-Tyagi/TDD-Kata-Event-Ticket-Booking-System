@@ -66,7 +66,9 @@ describe("POST /api/auth/register", () => {
         { label: "a missing email", overrides: { email: undefined } },
         { label: "a missing password", overrides: { password: undefined } },
         { label: "a blank name", overrides: { name: "   " } },
+        { label: "a name containing NUL", overrides: { name: "Taylor\u0000Example" } },
         { label: "an empty password", overrides: { password: "" } },
+        { label: "a password shorter than eight characters", overrides: { password: "Short!7" } },
         { label: "a non-string password", overrides: { password: 12345 } },
     ])("returns 400 for $label", async ({ overrides }) => {
         const input = registration();
@@ -75,6 +77,14 @@ describe("POST /api/auth/register", () => {
 
         expect(response.status).toBe(400);
         await expect(prisma.user.findUnique({ where: { email: input.email } })).resolves.toBeNull();
+    });
+
+    test("returns 400 for a malformed JSON body", async () => {
+        const response = await request(app).post(registrationPath)
+            .set("Content-Type", "application/json").send('{"email":');
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: "Invalid registration request body" });
     });
 
     test("returns 400 for an invalid email address", async () => {

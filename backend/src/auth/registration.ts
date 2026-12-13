@@ -1,6 +1,6 @@
 import { hash } from "bcrypt";
 import { getPrismaClient } from "../database/prisma";
-import { bcryptRounds, parseCredentials, type Credentials } from "./credentials";
+import { bcryptRounds, parseNewCredentials, type Credentials } from "./credentials";
 
 type Registration = Credentials & {
     name: string;
@@ -17,8 +17,8 @@ export function parseRegistration(body: unknown): Registration | undefined {
     }
 
     const trimmedName = name.trim();
-    const credentials = parseCredentials(email, password);
-    if (!trimmedName || !credentials) {
+    const credentials = parseNewCredentials(email, password);
+    if (!trimmedName || trimmedName.includes("\u0000") || !credentials) {
         return;
     }
 

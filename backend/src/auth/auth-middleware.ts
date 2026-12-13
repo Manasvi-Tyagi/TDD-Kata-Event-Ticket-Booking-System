@@ -3,6 +3,7 @@ import { JsonWebTokenError, verify } from "jsonwebtoken";
 import { getPrismaClient } from "../database/prisma";
 import { isUuid } from "../database/uuid";
 import type { User } from "../generated/prisma/client";
+import { sendServerError } from "../http/server-error";
 import { getJwtSecret, jwtAlgorithm } from "./jwt";
 
 export type AuthenticatedUser = Pick<User, "id" | "role">;
@@ -55,8 +56,8 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
 
         req.user = user;
         res.locals.user = user;
-    } catch {
-        res.status(500).json({ error: "Authentication failed" });
+    } catch (error) {
+        sendServerError(res, "Authentication failed", error);
         return;
     }
 

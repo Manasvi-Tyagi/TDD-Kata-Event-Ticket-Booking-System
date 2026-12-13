@@ -89,7 +89,7 @@ async function expectNoBookingAndUnchangedSeats(event: { id: string; availableSe
     });
 }
 
-async function waitForBothBookingTransactions(lockPid: number) {
+async function waitForBookingTransactions(lockPid: number, expectedWaiters: number) {
     for (let attempt = 0; attempt < 80; attempt++) {
         // PostgreSQL can queue the second waiter behind the first waiter.
         const [state] = await prisma.$queryRaw<{ waiters: number }[]>`
@@ -103,13 +103,13 @@ async function waitForBothBookingTransactions(lockPid: number) {
             )
             SELECT count(*)::integer AS waiters FROM blocked WHERE pid <> ${lockPid}::integer
         `;
-        if (state.waiters === 2) {
+        if (state.waiters === expectedWaiters) {
             return;
         }
         await delay(25);
     }
 
-    throw new Error("Both booking requests must reach PostgreSQL while the event row is locked");
+    throw new Error("Booking requests must reach PostgreSQL while the event row is locked");
 }
 
 describe("POST /api/events/:id/book", () => {
@@ -194,6 +194,45 @@ describe("POST /api/events/:id/book", () => {
 });
 
 describe("Booking consistency", () => {
+    test("stores the exact price at the accepted ticket and price limits", async () => {
+        const tickets = 2_147_483_647;
+        const event = await eventFixture(tickets);
+        await prisma.event.update({ where: { id: event.id }, data: { ticketPrice: "9999999999.99" } });
+
+        const response = await book(event.id, { tickets }).expect(201);
+        const exactTotal = "21474836469978525163.53";
+        expect(response.body.totalPrice).toBe(exactTotal);
+        const saved = await prisma.booking.findUniqueOrThrow({ where: { id: response.body.id } });
+        expect(saved.totalPrice.toFixed(2)).toBe(exactTotal);
+
+        const token = sign({}, signingSecret, { algorithm: "HS256", subject: userId, expiresIn: 300 });
+        const history = await request(app).get("/api/bookings/me").set("Authorization", `Bearer ${token}`).expect(200);
+        expect(history.body).toEqual(expect.arrayContaining([
+            expect.objectContaining({ id: saved.id, totalPrice: exactTotal }),
+        ]));
+    });
+
+    test("uses the committed event date when booking waits behind a reschedule", async () => {
+        const event = await eventFixture();
+        let pending: Promise<request.Response> | undefined;
+        try {
+            await prisma.$transaction(async (tx) => {
+                const [lock] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+                await tx.event.update({
+                    where: { id: event.id },
+                    data: { eventDateTime: new Date(Date.now() - oneDay) },
+                });
+                pending = book(event.id, { tickets: 1 }).then((response) => response);
+                await waitForBookingTransactions(lock.pid, 1);
+            });
+
+            expect(await pending).toMatchObject({ status: 409, body: { error: "Event has already started" } });
+            await expectNoBookingAndUnchangedSeats(event);
+        } finally {
+            await pending;
+        }
+    });
+
     test("only one of two competing bookings for four and three of five seats succeeds", async () => {
         const event = await eventFixture(5);
         const secondUserId = randomUUID();
@@ -214,7 +253,7 @@ describe("Booking consistency", () => {
                     book(event.id, { tickets: 3 }, secondUserId),
                 ]);
                 pending = responses;
-                await waitForBothBookingTransactions(lock.pid);
+                await waitForBookingTransactions(lock.pid, 2);
                 return { responses };
             });
 

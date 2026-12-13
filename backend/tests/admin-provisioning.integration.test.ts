@@ -100,3 +100,12 @@ test.each(["email", "password"])("rejects a missing admin %s", async (missing) =
     expect(result.stderr).toMatch(/ADMIN_EMAIL and ADMIN_PASSWORD/);
     await expect(prisma.user.findUnique({ where: { email } })).resolves.toBeNull();
 });
+
+test("rejects an admin password shorter than eight characters", async () => {
+    const email = fixtureEmail();
+
+    const result = await provision(email, "Short!7");
+
+    expect(result.exitCode).toBe(1);
+    await expect(prisma.user.findUnique({ where: { email } })).resolves.toBeNull();
+});

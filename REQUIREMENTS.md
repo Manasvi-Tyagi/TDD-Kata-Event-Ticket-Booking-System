@@ -13,14 +13,11 @@
 -  Delete events
 -  Add seats
 
-## Event Management
--  Create events
--  Unique event code validation
--  List upcoming events
--  Search and filter events
--  Update events
--  Delete events
--  Add seats
+## Ticket Booking
+-  Validate ticket count
+-  Reject sold-out and started events
+-  Store booking with historical total
+-  Prevent overbooking under concurrency
 
 ## Cancellation
 -  Verify booking ownership

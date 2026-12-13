@@ -1,0 +1,103 @@
+End-to-end browser verification
+Google Chrome (headless, Playwright) -> Vite dev server -> Express -> PostgreSQL 17,
+run from a clean copy of the project with its own Docker Compose project, ports and databases.
+Each 'PostgreSQL ...' check queried the database directly rather than trusting the HTTP response.
+
+PASS  Signed-out visitor is redirected from /events to /login
+PASS  Signed-out visitor is redirected from /admin to /login
+PASS  API GET /events without a token returns 401  (401)
+PASS  API GET /events/search?name=x without a token returns 401  (401)
+PASS  API GET /bookings/me without a token returns 401  (401)
+PASS  API POST /events without a token returns 401  (401)
+PASS  Admin logs in through the common login page
+PASS  Admin sees the Admin navigation link
+PASS  Admin dashboard opens
+PASS  Six events created through the admin UI are stored in PostgreSQL  (6)
+PASS  Stored event has all required fields and exact price  ({"eventCode":"JAZZ-0127","name":"Riverside Jazz Night","venue":"Riverside Hall","category":"concert","eventDateTime":"2027-01-15T19:30:00.000Z","price":"45.00","availableSeats":120})
+PASS  Duplicate event code is rejected on create with a clear error  (Event code already exists)
+PASS  Duplicate create did not insert a row
+PASS  Admin form blocks a negative price before sending
+PASS  API rejects a negative price with 400  ({"error":"Invalid event details"})
+PASS  API rejects NUL characters in event text with 400  (400)
+PASS  Duplicate event code is rejected on update with a clear error  (Event code already exists)
+PASS  Edit updates PostgreSQL without touching seats  ({"venue":"Globe Studio Theatre","availableSeats":80})
+PASS  Add seats increases availableSeats in PostgreSQL (120 + 30)
+PASS  API rejects adding zero seats with 400  (400)
+PASS  Delete asks for confirmation first
+PASS  Event without bookings is deleted from PostgreSQL
+PASS  Admin logs out
+PASS  Registration shows the minimum password length error
+PASS  Registration stores a USER with a bcrypt hash (not the password)
+PASS  Duplicate registration email returns 409  (409)
+PASS  Public registration cannot create an ADMIN (400)  (400)
+PASS  Invalid credentials are rejected with a generic message  (Invalid email or password)
+PASS  Customer logs in
+PASS  Customer does not see the Admin link
+PASS  Customer navigating to /admin is redirected to /events
+PASS  Customer API calls to all admin endpoints return 403  (403,403,403,403,403)
+PASS  Discovery lists the five upcoming events in date order  (Riverside Jazz Night | City Marathon 2027 | Frontend Craft Conference | Hamlet in the Round | Acoustic Sessions)
+PASS  Event card shows venue, category, date, price and seats  (concertRiverside Jazz NightRiverside Hall15 Jan 2027, 19:30 UTC45.00per ticket150 seats availableBook)
+PASS  Search by event name (partial, case-insensitive)  (Riverside Jazz Night)
+PASS  Search by venue  (Riverside Jazz Night | Acoustic Sessions)
+PASS  Category filter (case-insensitive exact)  (Riverside Jazz Night | Acoustic Sessions)
+PASS  Date range filter  (City Marathon 2027 | Frontend Craft Conference)
+PASS  Price range filter  (Riverside Jazz Night | City Marathon 2027 | Hamlet in the Round)
+PASS  Combined filters (venue + category + max price)  (Acoustic Sessions)
+PASS  Search with no matches shows the empty state  (empty)
+PASS  Booking dialog focuses the quantity input
+PASS  Booking dialog shows available seats
+PASS  Quantity 0 disables Confirm booking
+PASS  Quantity 151 disables Confirm booking
+PASS  Quantity 1.5 disables Confirm booking
+PASS  Estimated total for 3 × 45.00 is 135.00  (135.00)
+PASS  Escape closes the dialog and returns focus to the Book button
+PASS  Booking confirmation shows ticket count and server total  (Booking confirmed3 tickets · Total 135.00)
+PASS  Event card refreshes to 147 seats after booking
+PASS  PostgreSQL has one CONFIRMED booking for the customer with 3 tickets and total 135.00  ([{"id":"90ea5dcc-2f42-42a9-9edd-a59029b2ed22","ticketCount":3,"total":"135.00","status":"CONFIRMED","bookingDate":"2026-12-13T14:27:00.682Z","email":"priya.1797172011044@example.com"}])
+PASS  PostgreSQL seats deducted exactly (150 → 147)
+PASS  Invalid ticket counts (0, -2, 1.5, "2") return 400 and 148 returns 409  (400,400,400,400,409)
+PASS  Seats unchanged after invalid booking requests
+PASS  No booking rows created by invalid requests
+PASS  Sold-out event shows a disabled Book button and "Sold out"
+PASS  API rejects booking a sold-out event with 409  ({"error":"Not enough seats available"})
+PASS  Admin raises the Jazz price to 55.00  (200)
+PASS  My Bookings shows event, tickets, original total 135.00 and Confirmed status after the price change  (Riverside Jazz NightConfirmedRiverside HallEvent date15 Jan 2027, 19:30 UTCBooking date13 Dec 2026, 14:27 UTCTickets3 ticketsOriginal total135.00Cancel booking)
+PASS  Stored total is still 135.00 in PostgreSQL after the price change
+PASS  Another user's history does not include the customer's bookings
+PASS  Another user cannot cancel the customer's booking (403) and nothing changes  (403)
+PASS  Dismissing the confirmation keeps the booking CONFIRMED
+PASS  Cancelled booking stays in history with status Cancelled and its original total
+PASS  Cancelled booking no longer offers a Cancel button
+PASS  PostgreSQL: booking CANCELLED (row kept) and seats restored 147 → 150  ({"status":"CANCELLED","availableSeats":150})
+PASS  Cancelling twice returns 409 and does not restore seats again  (409)
+PASS  Event discovery shows the restored seat count (150)
+PASS  Booking an event before it starts succeeds  (201)
+PASS  Upcoming event can be booked before it starts
+      waiting 71s for the event to start…
+PASS  Cancel button disappears once the event starts (without reload)
+PASS  Started event is no longer listed as upcoming
+PASS  API rejects booking a started event (409)  ({"error":"Event has already started"})
+PASS  API rejects cancelling after the event starts (409)  ({"error":"Event has already started"})
+PASS  PostgreSQL unchanged after late requests (8 seats, CONFIRMED)  ({"availableSeats":8,"status":"CONFIRMED"})
+PASS  Admin cannot delete an event with booking history (409)  ({"error":"Event has existing bookings"})
+PASS  After logout, protected pages redirect to login
+PASS  A token rejected by the API (401) clears the session and returns to login
+PASS  No horizontal page overflow on mobile events page  (0px)
+PASS  No horizontal page overflow on mobile My Bookings page  (0px)
+PASS  No horizontal page overflow on tablet events page  (0px)
+PASS  No horizontal page overflow on tablet My Bookings page  (0px)
+PASS  Admin table scrolls inside its region on mobile without page overflow  (0px)
+PASS  12 simultaneous 1-ticket bookings for 5 seats: exactly 5 succeed, 7 get 409  (201,201,201,201,409,409,409,409,409,409,409,201)
+PASS  PostgreSQL after the race: 0 seats, 5 bookings, 5 tickets, total 61.70  ({"availableSeats":0,"n":5,"t":5,"money":"61.70"})
+PASS  6 simultaneous cancellations of one booking: exactly one 200, five 409  (409,409,409,409,409,200)
+PASS  PostgreSQL after cancel race: seats restored exactly once (0 → 1)
+PASS  Two concurrent updates to the same new event code: one 200, one 409  (409,200)
+PASS  PostgreSQL holds exactly one event with that code
+PASS  Max price × max tickets is stored exactly (21474836469978525163.53)  (21474836469978525163.53)
+PASS  Adding seats beyond the capacity invariant is rejected (400) so cancellation stays possible  ({"error":"Seat total would exceed the supported limit"})
+PASS  Cancelling the max booking restores all seats  (200)
+PASS  PostgreSQL foreign keys reject a booking for a missing user/event  (23503)
+PASS  PostgreSQL CHECK constraint rejects negative seats  (23514)
+PASS  No unexpected browser console errors
+
+95/95 checks passed

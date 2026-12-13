@@ -1,0 +1,98 @@
+Frontend test report (Vitest + React Testing Library, jsdom)
+Command: cd frontend && npx vitest run --coverage --reporter=verbose
+
+
+ RUN  v5.1.2 frontend
+      Coverage enabled with v8
+
+ ✓ src/api.test.ts > uses the configured API URL and sends a bearer token with the JSON payload 9ms
+ ✓ src/api.test.ts > includes the HTTP status and Express error message 4ms
+ ✓ src/api.test.ts > accepts an empty 204 response from event deletion 1ms
+ ✓ src/App.test.tsx > renders the application shell 139ms
+ ✓ src/admin.test.tsx > loads the protected admin event list and displays the event details 131ms
+ ✓ src/admin.test.tsx > keeps admin actions and the admin API out of the normal user route 124ms
+ ✓ src/event-discovery.test.tsx > shows loading while fetching upcoming events and renders the event details 266ms
+ ✓ src/my-bookings.test.tsx > opens My Bookings from navigation and shows loading and the stored booking details 306ms
+ ✓ src/my-bookings.test.tsx > shows an empty history message when the user has no bookings 8ms
+ ✓ src/my-bookings.test.tsx > offers cancellation only for confirmed bookings before the event starts 26ms
+ ✓ src/ticket-booking.test.tsx > opens a labelled booking dialog, shows an estimate, and returns focus on Escape 301ms
+ ✓ src/ticket-booking.test.tsx > disables booking for an event that is sold out 25ms
+ ✓ src/event-discovery.test.tsx > searches by partial name and replaces the list with the API results 114ms
+ ✓ src/my-bookings.test.tsx > keeps the booking confirmed when the user dismisses the cancellation confirmation 100ms
+ ✓ src/ticket-booking.test.tsx > disables booking for an event that is already started 132ms
+ ✓ src/authentication.test.tsx > registers with a name, email and password 524ms
+ ✓ src/ticket-booking.test.tsx > rejects a quantity of 0 before sending a booking request 136ms
+ ✓ src/my-bookings.test.tsx > submits cancellation once, reloads history, and shows restored seats on returning to Events 258ms
+ ✓ src/my-bookings.test.tsx > shows a history API error instead of reporting an empty history 11ms
+ ✓ src/my-bookings.test.tsx > shows the cancellation error when the event has started since history loaded 87ms
+ ✓ src/admin.test.tsx > validates the create form and sends valid fields to the create endpoint 454ms
+ ✓ src/ticket-booking.test.tsx > rejects a quantity of -1 before sending a booking request 131ms
+ ✓ src/my-bookings.test.tsx > clears the session and returns to login when booking history returns 401 23ms
+ ✓ src/authentication.test.tsx > shows the server error when the registration email is already in use 289ms
+ ✓ src/admin.test.tsx > edits details without sending an inventory change and shows duplicate code errors 188ms
+ ✓ src/ticket-booking.test.tsx > rejects a quantity of 1.5 before sending a booking request 205ms
+ ✓ src/event-discovery.test.tsx > sends name, venue, category, date and price filters in one search request 537ms
+ ✓ src/event-discovery.test.tsx > shows an empty state when there are no upcoming events 25ms
+ ✓ src/admin.test.tsx > uses the dedicated add seats endpoint and displays the updated inventory 69ms
+ ✓ src/admin.test.tsx > asks before deleting an event and preserves it if PostgreSQL rejects deletion 40ms
+ ✓ src/ticket-booking.test.tsx > rejects a quantity of 6 before sending a booking request 55ms
+ ✓ src/event-discovery.test.tsx > shows an empty state when no events match the search 68ms
+ ✓ src/event-discovery.test.tsx > shows the API error when the upcoming events request fails 11ms
+ ✓ src/event-discovery.test.tsx > shows the API error when search fails 84ms
+ ✓ src/authentication.test.tsx > shows a pending login state and opens events after login succeeds 209ms
+ ✓ src/ticket-booking.test.tsx > submits once while pending, confirms the server total and reloads available seats 111ms
+ ✓ src/ticket-booking.test.tsx > shows a booking failure when the API returns "Not enough seats available" 48ms
+ ✓ src/ticket-booking.test.tsx > shows a booking failure when the API returns "Event has already started" 49ms
+ ✓ src/ticket-booking.test.tsx > shows a booking failure when the API returns "Booking failed" 34ms
+ ✓ src/authentication.test.tsx > shows the generic invalid credentials error and keeps the login form usable 123ms
+ ✓ src/authentication.test.tsx > explains that a registration name is required without sending a request 80ms
+ ✓ src/authentication.test.tsx > requires a registration password of at least eight characters without sending a request 88ms
+ ✓ src/authentication.test.tsx > accepts an existing short password at login 62ms
+ ✓ src/authentication.test.tsx > explains that a valid login email is required without sending a request 71ms
+ ✓ src/authentication.test.tsx > redirects a signed-out visitor from events to the login form 6ms
+ ✓ src/authentication.test.tsx > toggles password visibility without clearing the password 47ms
+ ✓ src/authentication.test.tsx > shows admin navigation to an admin and clears the tab session on logout 23ms
+ ✓ src/authentication.test.tsx > keeps admin navigation and the admin route unavailable to a regular user 6ms
+ ✓ src/authentication.test.tsx > clears an expired token and redirects to login 4ms
+ ✓ src/authentication.test.tsx > expires an open session without waiting for an API response 10ms
+ ✓ src/authentication.test.tsx > clears the session when a request with its token receives a 401 7ms
+ ✓ src/authentication.test.tsx > switches from the home page to the admin login and back 22ms
+ ✓ src/authentication.test.tsx > takes an administrator to the dashboard after the admin login 69ms
+
+ Test Files  7 passed (7)
+      Tests  53 passed (53)
+   Start at  21:10:12
+   Duration  3.47s (tests 38%, environment 37%, import 12%, setup 9%, transform 2%, worker 2%)
+
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   89.97 |    86.21 |   91.11 |   94.32 |                   
+ src               |   87.03 |    88.52 |   77.77 |    91.3 |                   
+  ModalDialog.tsx  |   83.33 |       75 |      80 |   92.85 | 29                
+  api.ts           |   90.32 |    83.87 |   66.66 |   92.59 | 42,55             
+  main.tsx         |       0 |      100 |     100 |       0 | 7                 
+ src/admin         |   87.83 |    85.71 |   78.94 |    90.9 |                   
+  ...entDialog.tsx |   85.71 |    88.88 |      75 |   89.74 | 33,48,61-62       
+  AdminEvents.tsx  |   90.62 |    77.77 |      80 |   92.59 | 43,76             
+ src/auth          |    91.3 |    87.73 |     100 |   98.64 |                   
+  AuthForm.tsx     |   92.15 |    90.24 |     100 |     100 | ...40,42,44,51,65 
+  session.ts       |   90.24 |    79.16 |     100 |   96.77 | 23                
+ src/bookings      |   92.53 |    82.45 |     100 |   94.91 |                   
+  ...ingDialog.tsx |   84.61 |    79.16 |     100 |    87.5 | 31-33             
+  MyBookings.tsx   |   97.56 |    84.84 |     100 |     100 | 47,81-84,146      
+ src/events        |   90.19 |    85.54 |   93.33 |   94.44 |                   
+  ...ingDialog.tsx |   84.37 |    86.11 |     100 |   86.66 | 39-42             
+  EventCard.tsx    |     100 |     87.5 |     100 |     100 | 46                
+  ...Discovery.tsx |   94.28 |    86.66 |     100 |     100 | 33,39-40,59       
+  EventFilters.tsx |   81.81 |    66.66 |      80 |   88.88 | 23                
+  event-time.ts    |   93.33 |      100 |      80 |     100 |                   
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 89.97% ( 350/389 )
+Branches     : 86.21% ( 319/370 )
+Functions    : 91.11% ( 82/90 )
+Lines        : 94.32% ( 316/335 )
+================================================================================

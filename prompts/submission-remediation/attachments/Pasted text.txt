@@ -1,0 +1,129 @@
+I've gone through your final project review. Let's address the findings and make the project submission-ready.
+
+I don't want a complete rewrite or any unnecessary architectural changes. Keep the existing working functionality, especially the transaction logic and PostgreSQL integration tests.
+
+Follow this order.
+
+## 1. Fix the incomplete repository
+
+Check all untracked and modified files, especially the cancellation service, admin provisioning script and login role changes.
+
+Identify which files are required for the application to work from a clean checkout. Verify them and tell me exactly what needs to be staged and committed.
+
+Don't commit secrets, generated files or unrelated changes.
+
+## 2. Finish the frontend
+
+Complete the existing ticket booking RED phase. Since the 11 booking tests already exist and fail because the Book control is missing, implement the functionality needed to make them pass.
+
+Then complete the My Bookings page, cancellation functionality and admin dashboard.
+
+Follow genuine TDD for functionality that hasn't been implemented yet.
+
+Make sure admins can log in through the common login page and create, edit, delete events and add seats. Verify that normal users cannot perform these operations.
+
+Connect everything to the actual backend. Don't use hardcoded or mock data in the application.
+
+Keep the existing design consistent and responsive.
+
+## 3. Fix the historical price calculation
+
+You reproduced a case where Decimal multiplication rounded the booking total incorrectly.
+
+Write a regression test reproducing the exact issue before implementing the fix.
+
+Use exact PostgreSQL numeric arithmetic within the existing transaction, or another demonstrably exact approach that supports the accepted input range.
+
+Verify that the stored booking total and the booking history response contain the correct value.
+
+Check that normal bookings continue working.
+
+## 4. Fix the seat capacity issue
+
+You found that adding seats after a large booking can make cancellation impossible because restoring seats exceeds the database integer limit.
+
+Write a failing regression test for this scenario.
+
+Maintain an inventory invariant that accounts for available seats and outstanding confirmed tickets. Make sure adding seats cannot cause a future valid cancellation to fail.
+
+Enforce this safely under concurrent requests using our existing transaction and locking approach.
+
+Verify the booking, seat addition and cancellation flows after fixing it.
+
+## 5. Resolve the remaining backend issues
+
+Reject invalid text containing NUL characters during registration rather than allowing PostgreSQL to return an unexpected error.
+
+Add the missing transaction tests for concurrent event rescheduling and failure during seat restoration.
+
+Improve server-side error diagnostics without exposing sensitive information to clients or logs.
+
+Keep these changes small and avoid restructuring the existing modules unnecessarily.
+
+## 6. Review dependency security
+
+Investigate the high-severity advisory involving the Prisma dependency chain.
+
+Check whether a compatible patched version is available. Don't blindly run npm audit fix --force or downgrade Prisma to an incompatible version.
+
+If a safe upgrade is available, explain the changes and verify migrations, tests and builds afterwards.
+
+If no compatible fix exists, document the advisory, affected dependency, practical risk and limitation honestly.
+
+Configure frontend coverage reporting using a version compatible with our existing Vitest setup.
+
+## 7. Verify the complete application
+
+Once the implementation is complete, run the entire application with PostgreSQL, Express and React.
+
+Use browser automation to verify all customer and administrator workflows.
+
+Check actual database records for bookings, seat deduction, cancellation, seat restoration and historical prices.
+
+Run all frontend and backend tests, coverage reports, typechecks, lint commands and production builds.
+
+Use isolated test data and don't reset existing databases.
+
+## 8. Prepare submission documentation
+
+Update the root README with complete instructions for a new reviewer.
+
+Include prerequisites, dependency installation, environment setup, JWT secret generation, Docker Compose commands, database migrations, Prisma generation, admin provisioning, starting both applications and running tests.
+
+Include actual screenshots of the working application and updated test reports for both frontend and backend.
+
+Remove machine-specific paths and sensitive information from the submission artifacts where appropriate.
+
+Keep the My AI Usage section accurate and transparent.
+
+## 9. Review AI history and Git compliance
+
+Identify every AI session used during this assessment and compare the existing prompts directory with the available original conversations.
+
+Help me recover complete original histories or identify which sessions I need to export manually.
+
+Don't summarise conversations, fabricate missing records or alter their content beyond the redactions permitted by the assessment.
+
+Identify commits with missing AI co-author trailers and explain how to disclose the gaps transparently. Don't rewrite Git history.
+
+## 10. Final clean-checkout verification
+
+After I've committed all required changes, verify the project from a fresh checkout or temporary clone.
+
+Follow only the documented setup instructions and confirm that another developer can install dependencies, configure the environment, run migrations, provision an administrator, start the application and run all tests successfully.
+
+Check every requirement in the original assessment again and report what is verified, missing or blocked.
+
+## Working approach
+
+Work through these issues in priority order. Focus on P0 and P1 findings first.
+
+For behavioural fixes and new functionality, write failing tests before implementing the changes. Stop after RED so I can commit the tests, then proceed with GREEN when I approve.
+
+For each completed change, show me the modified files, verification results and suggested commit message.
+
+Don't weaken tests, manufacture TDD evidence, introduce unrelated features or make unnecessary changes.
+
+Don't stage, commit or push anything yourself.
+
+Start by reviewing the untracked backend files and completing the existing ticket booking GREEN phase.

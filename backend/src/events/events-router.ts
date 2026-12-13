@@ -5,6 +5,7 @@ import { getPrismaClient } from "../database/prisma";
 import { isUuid } from "../database/uuid";
 import { Prisma } from "../generated/prisma/client";
 import { handleBodyError, parseJson } from "../http/json-body";
+import { sendServerError } from "../http/server-error";
 import { maximumSeatCount, parseEventInput, parseEventUpdate, parseSeatAddition } from "./event-input";
 import { eventSearchWhere } from "./event-search";
 
@@ -26,7 +27,7 @@ function sendWriteError(res: Response, error: unknown, fallback: string): void {
         return;
     }
 
-    res.status(500).json({ error: fallback });
+    sendServerError(res, fallback, error);
 }
 
 const requireEventId: RequestHandler = (req, res, next) => {
@@ -62,8 +63,8 @@ eventsRouter.get("/", requireAuth, async (_req, res) => {
             orderBy: { eventDateTime: "asc" },
         });
         res.json(events);
-    } catch {
-        res.status(500).json({ error: "Event listing failed" });
+    } catch (error) {
+        sendServerError(res, "Event listing failed", error);
     }
 });
 
@@ -77,8 +78,18 @@ eventsRouter.get("/search", requireAuth, async (req, res) => {
     try {
         const events = await getPrismaClient().event.findMany({ where, orderBy: { eventDateTime: "asc" } });
         res.json(events);
-    } catch {
-        res.status(500).json({ error: "Event search failed" });
+    } catch (error) {
+        sendServerError(res, "Event search failed", error);
+    }
+});
+
+eventsRouter.get("/admin", ...adminOnly, async (_req, res) => {
+    try {
+        res.json(await getPrismaClient().event.findMany({
+            orderBy: [{ eventDateTime: "asc" }, { id: "asc" }],
+        }));
+    } catch (error) {
+        sendServerError(res, "Event listing failed", error);
     }
 });
 
@@ -114,24 +125,29 @@ const addSeats: RequestHandler<EventParams> = async (req, res) => {
     }
 
     try {
-        const prisma = getPrismaClient();
         const id = req.params.id;
-        const [event] = await prisma.event.updateManyAndReturn({
-            where: { id, availableSeats: { lte: maximumSeatCount - seats } },
-            data: { availableSeats: { increment: seats } },
-        });
-        if (event) {
-            res.json(event);
-            return;
-        }
+        const event = await getPrismaClient().$transaction(async (tx) => {
+            // Booking and cancellation take the same event lock before changing confirmed inventory.
+            const [current] = await tx.$queryRaw<{ availableSeats: number }[]>`
+                SELECT "availableSeats" FROM "Event" WHERE "id" = ${id}::uuid FOR UPDATE
+            `;
+            if (!current) return undefined;
 
-        const existing = await prisma.event.findUnique({ where: { id }, select: { id: true } });
-        if (!existing) {
+            const { _sum } = await tx.booking.aggregate({
+                where: { eventId: id, status: "CONFIRMED" },
+                _sum: { ticketCount: true },
+            });
+            if (current.availableSeats + (_sum.ticketCount ?? 0) + seats > maximumSeatCount) return null;
+
+            return tx.event.update({ where: { id }, data: { availableSeats: { increment: seats } } });
+        }, { isolationLevel: "ReadCommitted" });
+        if (event === undefined) {
             res.status(404).json(eventNotFound);
-            return;
+        } else if (event === null) {
+            res.status(400).json({ error: "Seat total would exceed the supported limit" });
+        } else {
+            res.json(event);
         }
-
-        res.status(400).json({ error: "Seat total would exceed the supported limit" });
     } catch (error) {
         sendWriteError(res, error, "Adding seats failed");
     }
@@ -168,8 +184,8 @@ const createBooking: RequestHandler<EventParams> = async (req, res) => {
 
         const { status, body } = bookingErrors[result.kind];
         res.status(status).json(body);
-    } catch {
-        res.status(500).json({ error: "Booking failed" });
+    } catch (error) {
+        sendServerError(res, "Booking failed", error);
     }
 };
 

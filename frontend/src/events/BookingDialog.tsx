@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
+import { useRef, useState, type SubmitEvent } from 'react'
 import { ApiError, apiRequest } from '../api'
+import ModalDialog from '../ModalDialog'
 import type { EventSummary } from './EventCard'
 import { estimatePrice, formatPrice } from './price'
 
@@ -18,7 +19,6 @@ type BookingDialogProps = {
 }
 
 export default function BookingDialog({ event, trigger, token, onClose, onAvailabilityChanged, onBooked }: BookingDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
   const quantityRef = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
   const [quantity, setQuantity] = useState('1')
@@ -27,18 +27,6 @@ export default function BookingDialog({ event, trigger, token, onClose, onAvaila
   const [availabilityChanged, setAvailabilityChanged] = useState(false)
   const tickets = Number(quantity)
   const validQuantity = Number.isInteger(tickets) && tickets >= 1 && tickets <= event.availableSeats
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    dialog.showModal()
-    quantityRef.current?.focus()
-
-    return () => {
-      if (dialog.open) dialog.close()
-      if (trigger.isConnected) trigger.focus()
-    }
-  }, [trigger])
 
   function dismiss() {
     if (!submitting.current) onClose()
@@ -75,14 +63,7 @@ export default function BookingDialog({ event, trigger, token, onClose, onAvaila
   }
 
   return (
-    <dialog ref={dialogRef} aria-labelledby="booking-title" className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 text-stone-900 shadow-xl backdrop:bg-stone-950/60 sm:p-7"
-      onCancel={(cancelEvent) => { cancelEvent.preventDefault(); dismiss() }}
-      onKeyDown={(keyEvent) => {
-        if (keyEvent.key === 'Escape') {
-          keyEvent.preventDefault()
-          dismiss()
-        }
-      }}>
+    <ModalDialog trigger={trigger} titleId="booking-title" initialFocus={quantityRef} onDismiss={dismiss}>
       <h3 id="booking-title" className="font-serif text-2xl font-semibold [overflow-wrap:anywhere]">Book tickets</h3>
       <p className="mt-1 font-medium [overflow-wrap:anywhere]">{event.name}</p>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-y border-stone-200 py-3 text-sm text-stone-700">
@@ -118,6 +99,6 @@ export default function BookingDialog({ event, trigger, token, onClose, onAvaila
           </button>
         </div>
       </form>
-    </dialog>
+    </ModalDialog>
   )
 }
