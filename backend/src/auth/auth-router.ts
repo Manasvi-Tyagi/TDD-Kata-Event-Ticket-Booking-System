@@ -1,23 +1,11 @@
-import express, { Router, type ErrorRequestHandler, type RequestHandler } from "express";
+import { Router, type RequestHandler } from "express";
 import { Prisma } from "../generated/prisma/client";
+import { handleBodyError, parseJson } from "../http/json-body";
 import { parseCredentials } from "./credentials";
 import { login } from "./login";
 import { parseRegistration, registerUser } from "./registration";
 
 export const authRouter = Router();
-const parseJson = express.json();
-
-function handleBodyError(action: "Registration" | "Login"): ErrorRequestHandler {
-    return (error: unknown, _req, res, _next) => {
-        if (typeof error === "object" && error !== null && "status" in error &&
-            typeof error.status === "number" && error.status >= 400 && error.status < 500) {
-            res.status(error.status).json({ error: `Invalid ${action.toLowerCase()} request body` });
-            return;
-        }
-
-        res.status(500).json({ error: `${action} failed` });
-    };
-}
 
 const handleRegistration: RequestHandler = async (req, res) => {
     const registration = parseRegistration(req.body);
