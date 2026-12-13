@@ -179,3 +179,104 @@ describe("GET /api/events", () => {
         await request(app).get(eventsPath).expect(401);
     });
 });
+
+describe("GET /api/events/search", () => {
+    const searchPath = `${eventsPath}/search`;
+
+    async function searchFixtures() {
+        const tag = randomUUID();
+        const boundary = Date.now() + 3 * dayInMilliseconds;
+        const date = new Date(boundary).toISOString();
+        const base = {
+            name: `${tag} Jazz Night`,
+            venue: `${tag} Main Hall`,
+            category: "concert",
+            eventDateTime: date,
+            ticketPrice: 35.5,
+        };
+        // Each variant differs from the match on only one search dimension.
+        const variants = {
+            match: {},
+            otherName: { name: `${tag} Chamber Music` },
+            otherVenue: { venue: `${tag} Side Room` },
+            otherCategory: { category: "theatre" },
+            beforeStart: { eventDateTime: new Date(boundary - dayInMilliseconds).toISOString() },
+            afterEnd: { eventDateTime: new Date(boundary + dayInMilliseconds).toISOString() },
+            belowMinimum: { ticketPrice: 35.49 },
+            aboveMaximum: { ticketPrice: 35.51 },
+        };
+        const fixtures = Object.entries(variants).map(([label, overrides]) => ({
+            label,
+            data: { ...eventInput(), ...base, ...overrides },
+        }));
+        await prisma.event.createMany({ data: fixtures.map(({ data }) => data) });
+
+        const codes = Object.fromEntries(fixtures.map(({ label, data }) => [label, data.eventCode])) as
+            Record<keyof typeof variants, string>;
+        return {
+            codes,
+            filters: {
+                name: `${tag} jAZZ`,
+                venue: `${tag} mAIN`,
+                category: "concert",
+                startDate: date,
+                endDate: date,
+                minPrice: "35.50",
+                maxPrice: "35.50",
+            },
+        };
+    }
+
+    test.each([
+        { filter: "name", excluded: "otherName" },
+        { filter: "venue", excluded: "otherVenue" },
+        { filter: "category", excluded: "otherCategory" },
+        { filter: "startDate", excluded: "beforeStart" },
+        { filter: "endDate", excluded: "afterEnd" },
+        { filter: "minPrice", excluded: "belowMinimum" },
+        { filter: "maxPrice", excluded: "aboveMaximum" },
+    ] as const)("filters by $filter on its own", async ({ filter, excluded }) => {
+        const { codes, filters } = await searchFixtures();
+
+        const response = await request(app).get(searchPath).set("Authorization", bearerFor(userId))
+            .query({ [filter]: filters[filter] }).expect(200);
+
+        expect(response.body).toEqual(expect.arrayContaining(Object.entries(codes)
+            .filter(([label]) => label !== excluded)
+            .map(([, eventCode]) => expect.objectContaining({ eventCode }))));
+        expect(response.body).not.toContainEqual(expect.objectContaining({ eventCode: codes[excluded] }));
+    });
+
+    test("requires every supplied filter to match", async () => {
+        const { codes, filters } = await searchFixtures();
+
+        const response = await request(app).get(searchPath).set("Authorization", bearerFor(userId))
+            .query(filters).expect(200);
+
+        expect(response.body).toEqual([expect.objectContaining({ eventCode: codes.match })]);
+    });
+
+    test("returns an empty array when no events match", async () => {
+        const response = await request(app).get(searchPath).set("Authorization", bearerFor(userId))
+            .query({ name: `No event named ${randomUUID()}` }).expect(200);
+
+        expect(response.body).toEqual([]);
+    });
+
+    test.each([
+        { label: "a malformed start date", query: { startDate: "not-a-date" } },
+        { label: "a malformed end date", query: { endDate: "not-a-date" } },
+        { label: "a reversed date range", query: { startDate: "2030-03-03T00:00:00Z", endDate: "2030-03-01T00:00:00Z" } },
+        { label: "a non-numeric minimum price", query: { minPrice: "free" } },
+        { label: "a non-numeric maximum price", query: { maxPrice: "free" } },
+        { label: "a negative minimum price", query: { minPrice: "-0.01" } },
+        { label: "a negative maximum price", query: { maxPrice: "-0.01" } },
+        { label: "a reversed price range", query: { minPrice: "50", maxPrice: "25" } },
+    ])("returns 400 for $label", async ({ query }) => {
+        await request(app).get(searchPath).set("Authorization", bearerFor(userId)).query(query).expect(400);
+    });
+
+    test("returns 401 for unauthenticated access", async () => {
+        await request(app).get(searchPath).query({ name: "Jazz" }).expect(401);
+    });
+});
