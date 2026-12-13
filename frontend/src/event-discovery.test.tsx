@@ -119,6 +119,7 @@ test('sends name, venue, category, date and price filters in one search request'
   } else {
     await user.type(category, 'concert')
   }
+  await user.click(screen.getByText('Date and price filters'))
   await user.type(screen.getByLabelText(/start date|from date|date from/i), '2032-08-01')
   await user.type(screen.getByLabelText(/end date|to date|date to/i), '2032-08-31')
   await user.type(screen.getByLabelText(/min(?:imum)? price|price from/i), '0')
