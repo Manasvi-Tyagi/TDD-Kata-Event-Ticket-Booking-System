@@ -1,5 +1,6 @@
 import { Router, type RequestHandler, type Response } from "express";
-import { requireAdmin, requireAuth } from "../auth/auth-middleware";
+import { rejectAuthentication, requireAdmin, requireAuth } from "../auth/auth-middleware";
+import { bookTickets } from "../bookings/book-tickets";
 import { getPrismaClient } from "../database/prisma";
 import { isUuid } from "../database/uuid";
 import { Prisma } from "../generated/prisma/client";
@@ -139,3 +140,37 @@ const addSeats: RequestHandler<EventParams> = async (req, res) => {
 eventsRouter.put("/:id", ...adminOnly, requireEventId, parseJson, updateEvent, handleBodyError("Event update"));
 eventsRouter.delete("/:id", ...adminOnly, requireEventId, deleteEvent);
 eventsRouter.post("/:id/add-seats", ...adminOnly, requireEventId, parseJson, addSeats, handleBodyError("Adding seats"));
+
+const bookingErrors = {
+    "event-not-found": { status: 404, body: eventNotFound },
+    "insufficient-seats": { status: 409, body: { error: "Not enough seats available" } },
+    "event-started": { status: 409, body: { error: "Event has already started" } },
+};
+
+const createBooking: RequestHandler<EventParams> = async (req, res) => {
+    if (!req.user) {
+        rejectAuthentication(res);
+        return;
+    }
+
+    const tickets: unknown = req.body?.tickets;
+    if (typeof tickets !== "number" || !Number.isInteger(tickets) || tickets < 1 || tickets > maximumSeatCount) {
+        res.status(400).json({ error: "Tickets must be a positive whole number within the supported range" });
+        return;
+    }
+
+    try {
+        const result = await bookTickets(req.params.id, req.user.id, tickets);
+        if (result.kind === "confirmed") {
+            res.status(201).json(result.booking);
+            return;
+        }
+
+        const { status, body } = bookingErrors[result.kind];
+        res.status(status).json(body);
+    } catch {
+        res.status(500).json({ error: "Booking failed" });
+    }
+};
+
+eventsRouter.post("/:id/book", requireAuth, requireEventId, parseJson, createBooking, handleBodyError("Booking"));

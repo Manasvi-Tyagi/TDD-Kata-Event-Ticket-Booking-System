@@ -33,7 +33,7 @@ function verifiedSubject(token: string): string | undefined {
     }
 }
 
-function rejectAuthentication(res: Response): void {
+export function rejectAuthentication(res: Response): void {
     res.set("WWW-Authenticate", "Bearer").status(401).json({ error: "Authentication required" });
 }
 
