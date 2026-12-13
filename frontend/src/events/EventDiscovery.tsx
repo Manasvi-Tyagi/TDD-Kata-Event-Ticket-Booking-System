@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../api'
+import BookingDialog from './BookingDialog'
 import EventCard, { type EventSummary } from './EventCard'
 import EventFilters from './EventFilters'
+import { formatPrice } from './price'
 
 type EventQuery = { query: string }
 type Result =
@@ -12,8 +14,14 @@ export default function EventDiscovery({ token }: { token: string }) {
   const [request, setRequest] = useState<EventQuery>({ query: '' })
   const [result, setResult] = useState<Result>()
   const [categories, setCategories] = useState<string[]>([])
+  const [selectedBooking, setSelectedBooking] = useState<{ event: EventSummary; trigger: HTMLButtonElement }>()
+  const [confirmation, setConfirmation] = useState<{ ticketCount: number; totalPrice: string }>()
   const visibleResult = result?.request === request ? result : undefined
   const hasFilters = request.query !== ''
+
+  function refreshEvents() {
+    setRequest({ query: request.query })
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -44,6 +52,15 @@ export default function EventDiscovery({ token }: { token: string }) {
         <EventFilters categories={categories} hasFilters={hasFilters} onSearch={(query) => setRequest({ query })} />
       </section>
 
+      {confirmation && (
+        <div role="status" className="rounded-2xl border border-teal-200 bg-teal-50 p-5 text-teal-950">
+          <p className="font-semibold">Booking confirmed</p>
+          <p className="mt-1 text-sm">
+            {confirmation.ticketCount} {confirmation.ticketCount === 1 ? 'ticket' : 'tickets'} · Total{' '}
+            <span className="font-semibold">{formatPrice(confirmation.totalPrice)}</span>
+          </p>
+        </div>
+      )}
       <section aria-label="Event results" aria-busy={!visibleResult}>
         {!visibleResult ? (
           <p role="status" className="rounded-2xl border border-stone-200 bg-white p-6 text-stone-700">
@@ -52,7 +69,7 @@ export default function EventDiscovery({ token }: { token: string }) {
         ) : 'error' in visibleResult ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
             <p role="alert" className="font-medium text-red-900">{visibleResult.error}</p>
-            <button type="button" onClick={() => setRequest({ query: request.query })}
+            <button type="button" onClick={refreshEvents}
               className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-semibold text-red-900 hover:bg-red-100">
               Try again
             </button>
@@ -65,11 +82,26 @@ export default function EventDiscovery({ token }: { token: string }) {
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibleResult.events.map((event) => (
-              <li key={event.id} className="min-w-0"><EventCard event={event} /></li>
+              <li key={event.id} className="min-w-0">
+                <EventCard event={event} onBook={(trigger) => {
+                  setConfirmation(undefined)
+                  setSelectedBooking({ event, trigger })
+                }} />
+              </li>
             ))}
           </ul>
         )}
       </section>
+      {selectedBooking && (
+        <BookingDialog event={selectedBooking.event} trigger={selectedBooking.trigger} token={token}
+          onClose={() => setSelectedBooking(undefined)}
+          onAvailabilityChanged={refreshEvents}
+          onBooked={(booking) => {
+            setSelectedBooking(undefined)
+            setConfirmation(booking)
+            refreshEvents()
+          }} />
+      )}
     </div>
   )
 }

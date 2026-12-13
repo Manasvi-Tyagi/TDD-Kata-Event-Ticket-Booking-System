@@ -1,4 +1,6 @@
 import { CalendarDays, MapPin, Ticket } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { formatPrice } from './price'
 
 export type EventSummary = {
   id: string
@@ -15,12 +17,21 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'short',
   timeZone: 'UTC',
 })
-const priceFormat = new Intl.NumberFormat(undefined, {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
+const maxTimeout = 2_147_483_647
 
-export default function EventCard({ event }: { event: EventSummary }) {
+export default function EventCard({ event, onBook }: { event: EventSummary; onBook: (trigger: HTMLButtonElement) => void }) {
+  const [now, setNow] = useState(Date.now)
+  const startsAt = Date.parse(event.eventDateTime)
+  const hasStarted = startsAt <= now
+  const canBook = event.availableSeats > 0 && !hasStarted
+
+  useEffect(() => {
+    if (hasStarted) return
+    const remaining = startsAt - Date.now()
+    const timeout = window.setTimeout(() => setNow(Date.now()), Math.min(Math.max(remaining, 0), maxTimeout))
+    return () => window.clearTimeout(timeout)
+  }, [hasStarted, now, startsAt])
+
   return (
     <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
       <div className="flex flex-1 flex-col gap-4 p-5">
@@ -43,7 +54,7 @@ export default function EventCard({ event }: { event: EventSummary }) {
       </div>
       <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-stone-200 bg-stone-50 px-5 py-3">
         <p className="text-sm text-stone-700">
-          <span className="mr-1.5 font-semibold text-stone-950">{priceFormat.format(Number(event.ticketPrice))}</span>
+          <span className="mr-1.5 font-semibold text-stone-950">{formatPrice(event.ticketPrice)}</span>
           per ticket
         </p>
         <p className="flex items-center gap-1.5 text-sm font-medium text-stone-700">
@@ -51,6 +62,13 @@ export default function EventCard({ event }: { event: EventSummary }) {
           {event.availableSeats} {event.availableSeats === 1 ? 'seat' : 'seats'} available
         </p>
       </footer>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 px-5 py-3">
+        <button type="button" disabled={!canBook} onClick={(click) => onBook(click.currentTarget)} aria-label={`Book tickets for ${event.name}`}
+          className="rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-900 disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-700">
+          Book
+        </button>
+        {!canBook && <p className="text-sm text-stone-700">{hasStarted ? 'Event started' : 'Sold out'}</p>}
+      </div>
     </article>
   )
 }
