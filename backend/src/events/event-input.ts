@@ -4,13 +4,13 @@ const maximumTicketPrice = new Prisma.Decimal("9999999999.99");
 const maximumSeatCount = 2_147_483_647;
 const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
-function requiredText(value: unknown): string | undefined {
+export function requiredText(value: unknown): string | undefined {
     if (typeof value === "string" && !value.includes("\u0000")) {
         return value.trim() || undefined;
     }
 }
 
-function eventDate(value: unknown): Date | undefined {
+export function parseEventDate(value: unknown): Date | undefined {
     if (typeof value !== "string" || !timestampPattern.test(value)) {
         return;
     }
@@ -34,7 +34,7 @@ export function parseEventInput(body: unknown): Prisma.EventCreateInput | undefi
     const name = requiredText(fields.name);
     const venue = requiredText(fields.venue);
     const category = requiredText(fields.category);
-    const eventDateTime = eventDate(fields.eventDateTime);
+    const eventDateTime = parseEventDate(fields.eventDateTime);
     const { ticketPrice: price, availableSeats } = fields;
     if (!eventCode || !name || !venue || !category || !eventDateTime ||
         typeof price !== "number" || !Number.isFinite(price) || price < 0 ||

@@ -4,6 +4,7 @@ import { getPrismaClient } from "../database/prisma";
 import { Prisma } from "../generated/prisma/client";
 import { handleBodyError, parseJson } from "../http/json-body";
 import { parseEventInput } from "./event-input";
+import { eventSearchWhere } from "./event-search";
 
 export const eventsRouter = Router();
 
@@ -38,5 +39,20 @@ eventsRouter.get("/", requireAuth, async (_req, res) => {
         res.json(events);
     } catch {
         res.status(500).json({ error: "Event listing failed" });
+    }
+});
+
+eventsRouter.get("/search", requireAuth, async (req, res) => {
+    const where = eventSearchWhere(req.query, new Date());
+    if (!where) {
+        res.status(400).json({ error: "Invalid event search filters" });
+        return;
+    }
+
+    try {
+        const events = await getPrismaClient().event.findMany({ where, orderBy: { eventDateTime: "asc" } });
+        res.json(events);
+    } catch {
+        res.status(500).json({ error: "Event search failed" });
     }
 });
