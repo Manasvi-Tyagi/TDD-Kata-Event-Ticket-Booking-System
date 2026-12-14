@@ -57,6 +57,12 @@ docs/
 prompts/               AI conversation history
 compose.yaml           PostgreSQL development and test services
 ```
+## Live Demo
+
+- **Live Application:** [Event Ticket Booking System](https://event-ticket-booking-web.vercel.app/)
+- **Backend API:** [API Health Check](https://event-ticket-booking-api-coral.vercel.app/api/health)
+
+Both the frontend and backend are deployed on Vercel. The backend health endpoint returns `{"status":"ok"}` when the API is running.
 
 ## Run locally
 
